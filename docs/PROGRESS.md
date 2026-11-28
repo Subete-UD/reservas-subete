@@ -118,3 +118,8 @@ La auditoría se ejecutó en modo de consulta. El cambio de los manifiestos y de
 - No se probó la consulta contra PostgreSQL real. No hay índices en `pasajero_id`, `ruta_id` ni `estado`; crearlos queda como tarea aparte.
 
 **Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 99 de 99 pruebas en `reservas-crud` (7 suites, incluidas 16 nuevas de DG05) y 152 de 152 en `reservas-mid` (5 suites): 251 en total. No hay script `lint` de código.
+
+
+### Seguimiento de revisión DG05
+
+OpenAPI declara los errores del listado. Falta verificar el listado autenticado con PostgreSQL desechable. Pasaron compilación, 253 pruebas locales y validación OpenAPI.
