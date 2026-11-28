@@ -122,7 +122,25 @@ La guardia comprueba el destino operativo y la reversión usa una transacción. 
 
 **Pendientes**: conectar `transicionPermitida` al endpoint PATCH (409); costo máximo/decimales más estrictos que el contrato (proponer cambio en contrato); cupo máximo 2147483647 más estricto que el contrato (proponer cambio); parámetros desconocidos rechazados en consulta (ya aplicado, decisión más estricta).
 
-
 ### Seguimiento de revisión DG04
 
 OpenAPI declara las restricciones de los validadores. Pasaron compilación, 237 pruebas locales y validación OpenAPI.
+
+## DG05 - GET /reservas
+
+- Rama `feature/DG05-get-reservas` creada desde `origin/feature/DG04-validadores` (`a070dc3`) con autorización explícita del usuario. Es una excepción acordada a [AGENTS.md](../AGENTS.md): `origin/main` sigue en `fc97f37` y aún no contiene DG01-DG04, por lo que la rama DG05 apila sobre DG04 sin tocar `main`, DG02 ni DG03.
+- Se añadieron `src/routes/reservas.routes.ts`, `src/controllers/reservas.controller.ts` y `src/repositories/reservas.repository.ts`. `app.ts` monta `/reservas` después de `gatewayMiddleware` y `express.json()`, antes de `manejadorErrores`.
+- La ruta usa `validarConsulta(listarReservasQuerySchema)` y el controlador lee solo `res.locals.validated.query`. El repositorio construye un `where` explícito (`usuarioId → pasajero_id`, `rutaId → ruta_id`, `estado`) y llama a `Reserva.findAndCountAll` con `limit`, `offset = (page - 1) * limit` y orden `creado_en DESC, id ASC`, sin `raw`.
+- La respuesta 200 es `{ data, pagination: { page, limit, total, totalPages } }`, con `totalPages = Math.ceil(total / limit)` y `0` cuando `total` es `0`. Una página fuera de rango devuelve `data: []` con el `total` real. El contrato no define orden ni cabeceras; no se agregaron cabeceras.
+- La serialización usa `get({ plain: true })`, mantiene los nombres snake_case del contrato, convierte a ISO solo las fechas que son instancias de `Date` y conserva `costo`/`penalizacion` como `number` gracias a los getters del modelo. Los errores de base de datos llegan a `next(error)` y terminan en 500 genérico.
+- `manejadorErrores` ahora registra solo `nombre` y `code` de Postgres cuando `code` es string; ya no registra `message` ni stack. Se actualizó `tests/error-handler.test.js` para verificarlo.
+- Pruebas: `tests/listar-reservas.test.js` usa Supertest con el `gatewayMiddleware` real, `DATABASE_URL` ficticia, el modelo real y `jest.spyOn(Reserva, "findAndCountAll")` con instancias creadas por `Reserva.build(..., { raw: true, isNewRecord: false })`. Cubre defaults, filtros individuales y combinados, `where` sin claves extra, offset, página fuera de rango, lista vacía, montos numéricos, fechas `Date` y string, consultas inválidas sin llamar al modelo, 401 sin cabecera, 500 sin mensaje ni stack y orden/ausencia de `raw`. Los tests existentes de gateway, errores y validadores mockean `../dist/models/Reserva` para no cargar `database.ts`.
+- Discrepancias registradas sin corregir: la operación del contrato declara solo 200 y 400, aunque la implementación ya responde 401/403 por gateway y 500 genérico; `usuarioId` es opcional en el contrato, así que los consumidores del CRUD (el MID) deben enviarlo siempre; el validador sigue siendo más estricto que el contrato en `page` máximo, IDs y parámetros desconocidos.
+- No se probó la consulta contra PostgreSQL real. No hay índices en `pasajero_id`, `ruta_id` ni `estado`; crearlos queda como tarea aparte.
+
+**Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 99 de 99 pruebas en `reservas-crud` (7 suites, incluidas 16 nuevas de DG05) y 152 de 152 en `reservas-mid` (5 suites): 251 en total. No hay script `lint` de código.
+
+
+### Seguimiento de revisión DG05
+
+OpenAPI declara los errores del listado. Falta verificar el listado autenticado con PostgreSQL desechable. Pasaron compilación, 253 pruebas locales y validación OpenAPI.
