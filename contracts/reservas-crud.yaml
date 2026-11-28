@@ -95,6 +95,34 @@ paths:
         '400':
           $ref: '#/components/responses/ErrorResponse'
 
+        '401':
+          description: El gateway rechazó la autenticación o falta la cabecera interna en el acceso directo al CRUD.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+        '403':
+          description: El gateway rechazó la autorización o la cabecera interna no es válida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+        '500':
+          description: El CRUD no pudo consultar las reservas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+        '503':
+          description: El servicio no está disponible. El CRUD responde este estado si falta la configuración del secreto interno.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
     post:
       operationId: crearReservaPendiente
       tags:
