@@ -217,6 +217,23 @@ describe("Configuración de PostgreSQL en reservas-crud", () => {
     }));
   });
 
+  test("rechaza una URL con opciones que podrían sobrescribir TLS", () => {
+    entornoDirecto({ DB_SSL: "true", DATABASE_URL: "postgresql://localhost/reservas?sslmode=disable" });
+    expect(() => cargarModulo()).toThrow("DATABASE_URL no admite parámetros de consulta");
+    expect(mockConstructorCalls).toHaveLength(0);
+  });
+
+  test("la URL aceptada conserva TLS estricto en el constructor real", () => {
+    entornoDirecto({ DB_SSL: "true", DATABASE_URL: "postgresql://localhost/reservas" });
+    cargarModulo();
+    const { Sequelize } = jest.requireActual("sequelize");
+    const instancia = new Sequelize(...mockConstructorCalls[0]);
+    expect(instancia.config.dialectOptions.ssl).toEqual({
+      require: true,
+      rejectUnauthorized: true
+    });
+  });
+
   test("rechaza una DATABASE_URL con protocolo distinto de PostgreSQL", () => {
     limpiarEntorno();
     process.env.DATABASE_URL = "mysql://usuario:clave@host:3306/reservas";
