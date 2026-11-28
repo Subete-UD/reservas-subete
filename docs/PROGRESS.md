@@ -104,3 +104,8 @@ La auditoría se ejecutó en modo de consulta. El cambio de los manifiestos y de
 **Conteos reales**: verificación final en ejecución.
 
 **Pendientes**: conectar `transicionPermitida` al endpoint PATCH (409); costo máximo/decimales más estrictos que el contrato (proponer cambio en contrato); cupo máximo 2147483647 más estricto que el contrato (proponer cambio); parámetros desconocidos rechazados en consulta (ya aplicado, decisión más estricta).
+
+
+### Seguimiento de revisión DG04
+
+OpenAPI declara las restricciones de los validadores. Pasaron compilación, 237 pruebas locales y validación OpenAPI.
