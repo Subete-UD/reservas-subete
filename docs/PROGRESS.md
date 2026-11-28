@@ -91,3 +91,8 @@ Antes de la actualización, `npm audit --omit=dev` reportó tres entradas, dos m
 - `sequelize@6.37.8` es directa en el CRUD y `uuid@8.3.2` es su dependencia transitiva. Ambas entradas son moderadas y corresponden al mismo aviso de integridad en `uuid`. Las versiones compatibles consultadas de Sequelize conservan `uuid@^8.3.2`, y la corrección aplicable más cercana es `uuid@11.1.1`. El CRUD ya tiene el modelo de reservas, pero todavía carece de migraciones, así que la exposición debe evaluarse al integrar la persistencia. [Aviso de uuid](https://github.com/advisories/GHSA-w5hq-g745-h8pq)
 
 La auditoría se ejecutó en modo de consulta. El cambio de los manifiestos y del lockfile se limitó a Zod. Las entradas de Sequelize y uuid conservan sus versiones.
+
+
+### Seguimiento de revisión DG02
+
+Se incorporó la corrección de TLS de DG01. Pasaron compilación, 193 pruebas locales y validación OpenAPI.
