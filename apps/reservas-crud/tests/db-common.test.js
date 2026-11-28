@@ -169,6 +169,18 @@ describe("Configuración compartida de reservas-crud", () => {
     expect(() => db.verificarBaseSegura(configuracion, process.env)).toThrow("no puede llamarse");
   });
 
+  test("la guardia rechaza el nombre operativo de DATABASE_URL aunque DB_NAME no esté definido", () => {
+    entornoBase({
+      DB_NAME: undefined,
+      DATABASE_URL: "postgresql://localhost/reservas_test",
+      DATABASE_URL_TEST: "postgresql://127.0.0.1/reservas_test"
+    });
+
+    const configuracion = db.seleccionarConfiguracion(process.env, "test");
+
+    expect(() => db.verificarBaseSegura(configuracion, process.env)).toThrow("no puede llamarse");
+  });
+
   test("la guardia rechaza un host fuera de la lista blanca", () => {
     entornoBase({ DB_HOST: "produccion.example.com" });
     const configuracion = db.seleccionarConfiguracion(process.env, "test");
@@ -179,12 +191,12 @@ describe("Configuración compartida de reservas-crud", () => {
   test("rechaza sslmode en DATABASE_URL y en DATABASE_URL_TEST", () => {
     entornoBase({ DATABASE_URL: "postgresql://usuario:clave@postgres:5432/reservas?sslmode=require" });
     expect(() => db.seleccionarConfiguracion(process.env, "development")).toThrow(
-      "DATABASE_URL no debe incluir sslmode"
+      "DATABASE_URL no admite parámetros de consulta"
     );
 
     entornoBase({ DATABASE_URL_TEST: "postgresql://usuario:clave@postgres:5432/reservas_test?sslmode=require" });
     expect(() => db.seleccionarConfiguracion(process.env, "test")).toThrow(
-      "DATABASE_URL_TEST no debe incluir sslmode"
+      "DATABASE_URL_TEST no admite parámetros de consulta"
     );
   });
 

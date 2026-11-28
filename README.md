@@ -1,4 +1,4 @@
-﻿# Subete - Grupo C: Reservas
+# Subete - Grupo C: Reservas
 
 Backend encargado de gestionar las reservas de viajes compartidos
 entre estudiantes.
@@ -45,12 +45,12 @@ Los puertos publicados son `127.0.0.1:3001` y `127.0.0.1:3002` por defecto. `CRU
 
 ### Configuración de PostgreSQL
 
-El CRUD usa Sequelize y necesita una URL completa o un grupo de variables separadas. `DATABASE_URL` tiene prioridad y Compose la arma con el host `postgres:5432`. Cuando el CRUD se ejecuta con npm desde el host y `DATABASE_URL` está vacía, se exigen las variables `DB_*`. El CRUD y el CLI leen una única vez el `.env` de la raíz del repositorio por ruta absoluta; no dependen del directorio actual. `DB_PASSWORD` y las URL se usan sin recortar espacios y no se admite `sslmode=` en la URL; configura TLS con `DB_SSL` y `DB_SSL_CA`.
+El CRUD usa Sequelize y necesita una URL completa o un grupo de variables separadas. `DATABASE_URL` tiene prioridad y Compose la arma con el host `postgres:5432`. Cuando el CRUD se ejecuta con npm desde el host y `DATABASE_URL` está vacía, se exigen las variables `DB_*`. El CRUD y el CLI leen una única vez el `.env` de la raíz del repositorio por ruta absoluta; no dependen del directorio actual. `DB_PASSWORD` y las URL se usan sin recortar espacios y las URL no admiten parámetros de consulta; configura TLS con `DB_SSL` y `DB_SSL_CA`.
 
 | Variable | Requerida | Valor inicial | Uso |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | Una de `DATABASE_URL` o `DB_*` | Vacía | URL `postgresql://...`; la usa Compose. No admite `sslmode=`. |
-| `DATABASE_URL_TEST` | Para `--env test` | Vacía | URL de la base aislada de pruebas. No admite `sslmode=`. |
+| `DATABASE_URL` | Una de `DATABASE_URL` o `DB_*` | Vacía | URL `postgresql://...`; la usa Compose. No admite parámetros de consulta. |
+| `DATABASE_URL_TEST` | Para `--env test` | Vacía | URL de la base aislada de pruebas. No admite parámetros de consulta. |
 | `DB_NAME_TEST` | Si no hay `DATABASE_URL_TEST` | `reservas_test` | Base de pruebas; debe terminar en `_test` y ser distinta de `DB_NAME`. |
 | `DB_HOST` | Si no hay URL correspondiente | `127.0.0.1` | Host alcanzable desde el CRUD. En pruebas solo `localhost`, `127.0.0.1`, `::1` o `postgres`. |
 | `DB_PORT` | Si no hay `DATABASE_URL` | `5432` | Puerto de PostgreSQL. |
@@ -72,7 +72,7 @@ Para levantar solo la base con Docker, ejecuta `docker compose up -d postgres`. 
 
 Las migraciones usan `sequelize-cli` con la configuración JavaScript de `apps/reservas-crud/config/config.js`. Ese archivo delega en el módulo compartido compilado en `dist/config/db-common.js`, que también usa `src/config/database.ts`; por eso hay que compilar antes de invocar el CLI directamente. Los scripts npm ejecutan `npm run build` automáticamente mediante sus hooks `premigrate*`. No se usa `NODE_ENV=` en los comandos: el entorno se elige con `--env`.
 
-Las configuraciones `development`, `test` y `production` son independientes. Con `--env test` se exige `DATABASE_URL_TEST` o `DB_NAME_TEST`; si faltan ambos, el comando falla y nunca usa `DB_NAME`. Antes de cualquier migración en ese entorno, incluidas `db:migrate:undo` y `db:migrate:undo:all`, se valida que la base termine en `_test`, que no sea igual a `DB_NAME` y que el host esté en `localhost`, `127.0.0.1`, `::1` o `postgres`. La comprobación forma parte de la configuración de `test`, no depende de los argumentos del proceso.
+Las configuraciones `development`, `test` y `production` son independientes. Con `--env test` se exige `DATABASE_URL_TEST` o `DB_NAME_TEST`; si faltan ambos, el comando falla y nunca usa `DB_NAME`. Antes de cualquier migración en ese entorno, incluidas `db:migrate:undo` y `db:migrate:undo:all`, se valida que la base termine en `_test`, que su nombre difiera del destino operativo indicado por `DATABASE_URL` o, si no se usa, por `DB_NAME` y que el host esté en `localhost`, `127.0.0.1`, `::1` o `postgres`. La comprobación forma parte de la configuración de `test`, no depende de los argumentos del proceso.
 
 Desde la raíz del repositorio:
 
@@ -93,7 +93,7 @@ npx sequelize-cli db:migrate:undo --env test
 npx sequelize-cli db:migrate:undo:all --env test
 ```
 
-La migración `20261126000000-create-reservas.js` crea la tabla `reservas` con los campos y estados de la sección 6.1; `costo` y `penalizacion` usan `DECIMAL(10, 2)`, igual que el modelo de DG02. La reversión elimina la tabla y después el tipo ENUM `enum_reservas_estado`; no la ejecutes si necesitas conservar los datos. Para consultar el estado de las migraciones, ejecuta `npx sequelize-cli db:migrate:status --env test` desde `apps/reservas-crud` después de compilar.
+La migración `20261126000000-create-reservas.js` crea la tabla `reservas` con los campos y estados de la sección 6.1; `costo` y `penalizacion` usan `DECIMAL(10, 2)`, igual que el modelo de DG02. La reversión elimina en una sola transacción la tabla y después el tipo ENUM `enum_reservas_estado`; no la ejecutes si necesitas conservar los datos. Para consultar el estado de las migraciones, ejecuta `npx sequelize-cli db:migrate:status --env test` desde `apps/reservas-crud` después de compilar.
 
 En esta entrega no se ejecutó el ciclo real `migrate → undo:all → migrate` contra PostgreSQL: no había `.env`, motor Docker ni `psql` disponibles en el entorno de desarrollo. La comprobación automatizada usa `queryInterface` simulado. Los diez datos semilla de la sección 6.1 siguen pendientes y quedan fuera del alcance de DG03.
 

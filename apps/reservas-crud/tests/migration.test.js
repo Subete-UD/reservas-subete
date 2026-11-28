@@ -5,7 +5,8 @@ function queryInterfaceFalso() {
     createTable: jest.fn(async () => undefined),
     dropTable: jest.fn(async () => undefined),
     sequelize: {
-      query: jest.fn(async () => undefined)
+      query: jest.fn(async () => undefined),
+      transaction: jest.fn(async (operacion) => operacion({ id: "transaccion-prueba" }))
     }
   };
 }
@@ -51,8 +52,15 @@ describe("Migración de reservas", () => {
 
     await migracion.down(queryInterface);
 
-    expect(queryInterface.dropTable).toHaveBeenCalledWith("reservas");
-    expect(queryInterface.sequelize.query).toHaveBeenCalledWith('DROP TYPE IF EXISTS "enum_reservas_estado";');
+    expect(queryInterface.sequelize.transaction).toHaveBeenCalledTimes(1);
+    const opciones = { transaction: { id: "transaccion-prueba" } };
+    expect(queryInterface.dropTable).toHaveBeenCalledWith("reservas", opciones);
+    expect(queryInterface.sequelize.query).toHaveBeenCalledWith(
+      'DROP TYPE IF EXISTS "enum_reservas_estado";',
+      opciones
+    );
+    expect(queryInterface.dropTable.mock.calls[0][1].transaction)
+      .toBe(queryInterface.sequelize.query.mock.calls[0][1].transaction);
     expect(queryInterface.dropTable.mock.invocationCallOrder[0]).toBeLessThan(
       queryInterface.sequelize.query.mock.invocationCallOrder[0]
     );

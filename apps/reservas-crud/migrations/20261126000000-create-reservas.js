@@ -58,7 +58,9 @@ module.exports = {
   },
 
   async down(queryInterface) {
-    await queryInterface.dropTable("reservas");
-    await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_reservas_estado";');
+    await queryInterface.sequelize.transaction(async (transaction) => {
+      await queryInterface.dropTable("reservas", { transaction });
+      await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_reservas_estado";', { transaction });
+    });
   }
 };

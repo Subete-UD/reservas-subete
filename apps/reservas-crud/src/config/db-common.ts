@@ -136,8 +136,8 @@ export function leerUrl(
     throw new Error(`${nombre} debe usar postgres: o postgresql: (recibido: ${url.protocol}).`);
   }
 
-  if (url.searchParams.has("sslmode")) {
-    throw new Error(`${nombre} no debe incluir sslmode; configura TLS con DB_SSL y DB_SSL_CA.`);
+  if (url.search) {
+    throw new Error(`${nombre} no admite parámetros de consulta; configura TLS con DB_SSL y DB_SSL_CA.`);
   }
 
   return raw;
@@ -211,7 +211,10 @@ export function verificarBaseSegura(
     throw new Error(`Operación destructiva bloqueada: la base "${nombre}" debe terminar en _test.`);
   }
 
-  const nombreProduccion = entorno.DB_NAME?.trim();
+  const urlOperativa = leerUrl("DATABASE_URL", entorno);
+  const nombreProduccion = urlOperativa
+    ? datosDeUrl(new URL(urlOperativa)).database
+    : entorno.DB_NAME?.trim();
 
   if (nombreProduccion && nombre === nombreProduccion) {
     throw new Error(`Operación destructiva bloqueada: la base de pruebas no puede llamarse "${nombre}".`);
