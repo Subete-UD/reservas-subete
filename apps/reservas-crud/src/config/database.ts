@@ -125,6 +125,10 @@ function urlDatabase(): string | undefined {
     throw new Error(`DATABASE_URL debe usar postgres: o postgresql: (recibido: ${url.protocol}).`);
   }
 
+  if (url.search) {
+    throw new Error("DATABASE_URL no admite parámetros de consulta; configura TLS con DB_SSL y DB_SSL_CA.");
+  }
+
   return raw;
 }
 
