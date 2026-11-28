@@ -98,6 +98,14 @@ Antes de la actualización, `npm audit --omit=dev` reportó tres entradas, dos m
 La auditoría se ejecutó en modo de consulta. El cambio de los manifiestos y del lockfile se limitó a Zod. Las entradas de Sequelize y uuid conservan sus versiones.
 
 
+### Seguimiento de revisión DG01
+
+La URL de conexión quedó sin parámetros de consulta para preservar TLS. Pasaron compilación, 182 pruebas locales y validación OpenAPI.
+
+### Seguimiento de revisión DG02
+
+Se incorporó la corrección de TLS de DG01. Pasaron compilación, 193 pruebas locales y validación OpenAPI.
+
 ### Seguimiento de revisión DG03
 
 La guardia comprueba el destino operativo y la reversión usa una transacción. Falta el ciclo contra PostgreSQL real. Pasaron compilación, 209 pruebas locales y validación OpenAPI.
