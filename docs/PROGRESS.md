@@ -187,3 +187,10 @@ El [issue #18](https://github.com/Subete-UD/reservas-subete/issues/18) queda abi
 La revalidación del 2026-11-26 mantuvo los resultados de auditoría. La evaluación registra por separado el hallazgo histórico de DG01 en el [PR #67](https://github.com/Subete-UD/reservas-subete/pull/67): el cambio revisado desactivaba la validación del servidor al habilitar TLS. El hallazgo corresponde a la configuración propuesta en ese PR y no al aviso de las dependencias.
 
 Al integrar DG01, main incorporó la validación del certificado con rejectUnauthorized: true. La evaluación de N17 conserva el alcance y los resultados de la fecha en que se realizó.
+## N19 — Contrato v0.2 de Reservas
+
+El README presenta las operaciones y el objeto Reserva aceptados por el Grupo C, la matriz de N19 y las diferencias con los OpenAPI vigentes. El alta confirmada separada, la unicidad de reservas activas, la cancelación atómica y la recuperación ante resultados ambiguos se registran como acuerdos de diseño.
+
+Quedan abiertos los estados activos exactos, los métodos y rutas internos, la semántica de idempotencia y errores, el redondeo y la política para reasignaciones y reservas antiguas. Los scopes y el enrutamiento del gateway dependen de N18. El issue #20 permanece abierto y este cambio aporta a N26 (#27).
+
+Compilación correcta, 273 pruebas aprobadas (121 CRUD y 152 MID), Redocly sin errores con dos advertencias conocidas de localhost, enlaces y anclas locales comprobados, y diff documental sin errores de espacios.
