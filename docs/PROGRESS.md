@@ -192,3 +192,8 @@ Al integrar DG01, main incorporó la validación del certificado con rejectUnaut
 El MID incorpora cinco operaciones del CRUD a través del gateway: detalle, primera página de activas, persistencia confirmada, consulta de operación y cancelación interna. La validación exige un conductor en toda Reserva. Se conserva el UUID suministrado. El transporte distingue 201/200, conserva errores seguros y separa HTTP, fallo de red, timeout y respuesta incompatible. Las escrituras se envían una vez por invocación.
 
 Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas con un gateway HTTP simulado. La suite no acredita conectividad ni autorización en el clúster. La rama toma como referencia el contrato de N19 del PR #78 en 2b7d7a2. Quedan pendientes su fusión, los acuerdos de N18 y la disponibilidad de las operaciones v0.2 del CRUD.
+## N22 — Clima de una reserva en el MID
+
+GET /reservas/{id}/clima valida el ID y consulta por gateway la Reserva v0.2 y su ruta. Elige las coordenadas del origen, siguiendo el ejemplo de la guía; el requisito oficial pide clima a la hora de salida y no especifica el punto. El cliente Open-Meteo existente toma la hora UTC que contiene ruta.salida, y el MID conserva el offset original en la respuesta. Distingue 404, 502 y 503 previos de un 200 degradado del proveedor.
+
+Compilación y 318 pruebas locales aprobadas, incluidas 17 del endpoint contra gateway y proveedor HTTP simulados. N22 parte del commit b7357ab de N20 (#79), sin copiar su implementación. Tras integrar N19 (#78) y N20, se debe redirigir el PR de N22 a main y repetir CI. Falta comprobar contratos definitivos, routing y autorización real con N18/N21.
