@@ -34,10 +34,12 @@ const tokenResponse = z.object({
 const businessErrorResponse = z.object({
   codigo: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
   mensaje: z.string().min(1).max(500),
-  detalle: z.record(z.string(), z.unknown())
+  detalle: z.record(z.string(), z.unknown()).optional()
 });
 
 type BusinessError = z.infer<typeof businessErrorResponse>;
+type GatewayFailure = "http" | "transport" | "timeout" | "incompatible";
+const reconciliationDetail = z.object({ idOperacion: z.uuid() });
 
 const clientCredentialsForm: TokenContract = {
   encode(clientId, clientSecret) {
@@ -64,7 +66,8 @@ export class GatewayError extends Error {
   constructor(
     public readonly status: number,
     public readonly stage: "token" | "request",
-    businessError?: BusinessError
+    businessError?: BusinessError,
+    public readonly kind: GatewayFailure = "http"
   ) {
     super(`El gateway respondió con un error (${status}, ${stage}).`);
     this.name = "GatewayError";
@@ -132,15 +135,20 @@ export function createGatewayClient(options: GatewayOptions) {
         ...config,
         signal: AbortSignal.timeout(options.timeoutMs)
       });
-      return response.data;
+      return { status: response.status, data: response.data };
     } catch (error) {
       const response = axios.isAxiosError(error) ? error.response : undefined;
       const status = response && response.status >= 400 ? response.status : 503;
-      const businessError = token && response && status >= 400 && status < 500 &&
-        status !== 401 && status !== 403
+      const kind = response ? "http" :
+        axios.isAxiosError(error) && ["ECONNABORTED", "ETIMEDOUT", "ERR_CANCELED"].includes(error.code ?? "")
+          ? "timeout" : "transport";
+      const candidate = token && response && (status === 503 ||
+        (status >= 400 && status < 500 && status !== 401 && status !== 403))
         ? readBusinessError(response.data, token)
         : undefined;
-      throw new GatewayError(status, stage, businessError);
+      const businessError = candidate?.codigo === "operacion_pendiente_conciliacion" &&
+        (status !== 503 || !reconciliationDetail.safeParse(candidate.detalle).success) ? undefined : candidate;
+      throw new GatewayError(status, stage, businessError, kind);
     }
   }
 
@@ -168,7 +176,7 @@ export function createGatewayClient(options: GatewayOptions) {
     }, "token");
 
     try {
-      const { accessToken, expiresInSeconds } = contract.decode(response);
+      const { accessToken, expiresInSeconds } = contract.decode(response.data);
       const lifetime = expiresInSeconds * 1000;
       const expiresAt = startedAt + lifetime - Math.min(5000, lifetime / 10);
       if (!/^[A-Za-z0-9._~+/-]+=*$/.test(accessToken) ||
@@ -190,36 +198,42 @@ export function createGatewayClient(options: GatewayOptions) {
     return pendingToken;
   }
 
-  return {
-    async request<T = unknown>({ method, path, params, data }: GatewayRequest): Promise<T> {
-      const url = resolvePath(path);
-      const canRetryRead = ["GET", "HEAD", "OPTIONS"].includes(method);
-      let remainingReadRetries = canRetryRead ? options.readRetries : 0;
-      let refreshed = false;
-      let token = await getToken();
+  async function requestWithStatus<T = unknown>({ method, path, params, data }: GatewayRequest) {
+    const url = resolvePath(path);
+    const canRetryRead = ["GET", "HEAD", "OPTIONS"].includes(method);
+    let remainingReadRetries = canRetryRead ? options.readRetries : 0;
+    let refreshed = false;
+    let token = await getToken();
 
-      for (;;) {
-        try {
-          return await send<T>({
-            method, url, params, data,
-            headers: { Authorization: `Bearer ${token.value}` }
-          }, "request", token.value);
-        } catch (error) {
-          if (!(error instanceof GatewayError)) throw error;
-          if (error.status === 401) {
-            if (cachedToken === token) cachedToken = undefined;
-            if (!canRetryRead || refreshed) throw error;
-            refreshed = true;
-            token.replacement ??= getToken();
-            token = await token.replacement;
-          } else if (error.status === 503 && remainingReadRetries > 0) {
-            remainingReadRetries--;
-            token = await getToken();
-          } else {
-            throw error;
-          }
+    for (;;) {
+      try {
+        return await send<T>({
+          method, url, params, data,
+          headers: { Authorization: `Bearer ${token.value}` }
+        }, "request", token.value);
+      } catch (error) {
+        if (!(error instanceof GatewayError)) throw error;
+        if (error.status === 401) {
+          if (cachedToken === token) cachedToken = undefined;
+          if (!canRetryRead || refreshed) throw error;
+          refreshed = true;
+          token.replacement ??= getToken();
+          token = await token.replacement;
+        } else if (error.status === 503 && error.codigo !== "operacion_pendiente_conciliacion" &&
+                   remainingReadRetries > 0) {
+          remainingReadRetries--;
+          token = await getToken();
+        } else {
+          throw error;
         }
       }
+    }
+  }
+
+  return {
+    requestWithStatus,
+    async request<T = unknown>(request: GatewayRequest): Promise<T> {
+      return (await requestWithStatus<T>(request)).data;
     }
   };
 }

@@ -187,3 +187,8 @@ El [issue #18](https://github.com/Subete-UD/reservas-subete/issues/18) queda abi
 La revalidación del 2026-11-26 mantuvo los resultados de auditoría. La evaluación registra por separado el hallazgo histórico de DG01 en el [PR #67](https://github.com/Subete-UD/reservas-subete/pull/67): el cambio revisado desactivaba la validación del servidor al habilitar TLS. El hallazgo corresponde a la configuración propuesta en ese PR y no al aviso de las dependencias.
 
 Al integrar DG01, main incorporó la validación del certificado con rejectUnauthorized: true. La evaluación de N17 conserva el alcance y los resultados de la fecha en que se realizó.
+## N20 — Cliente tipado del CRUD de Reservas
+
+El MID incorpora cinco operaciones del CRUD a través del gateway: detalle, primera página de activas, persistencia confirmada, consulta de operación y cancelación interna. La validación exige un conductor en toda Reserva. Se conserva el UUID suministrado. El transporte distingue 201/200, conserva errores seguros y separa HTTP, fallo de red, timeout y respuesta incompatible. Las escrituras se envían una vez por invocación.
+
+Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas con un gateway HTTP simulado. La suite no acredita conectividad ni autorización en el clúster. La rama toma como referencia el contrato de N19 del PR #78 en 2b7d7a2. Quedan pendientes su fusión, los acuerdos de N18 y la disponibilidad de las operaciones v0.2 del CRUD.
