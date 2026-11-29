@@ -10,6 +10,13 @@ apps/reservas-crud/**
 !apps/reservas-crud/tsconfig.json
 !apps/reservas-crud/src/
 !apps/reservas-crud/src/**
+!apps/reservas-crud/.sequelizerc
+!apps/reservas-crud/config/
+!apps/reservas-crud/config/config.js
+!apps/reservas-crud/migrations/
+!apps/reservas-crud/migrations/*.js
+!apps/reservas-crud/scripts/
+!apps/reservas-crud/scripts/smoke-production.cjs
 !apps/reservas-mid/
 apps/reservas-mid/**
 !apps/reservas-mid/Dockerfile
