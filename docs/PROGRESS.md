@@ -177,3 +177,13 @@ OpenAPI declara los errores del listado. Falta verificar el listado autenticado 
 Para el aprovisionamiento inicial, el operador ejecuta `& .github/scripts/bootstrap-reservas.ps1` desde la raíz autenticado en Azure. Introduce las dos contraseñas de los roles en prompts ocultos. El script emplea un cuerpo HTTPS en memoria y referencias a secretos de Container Apps y Jobs. Si una ejecución queda incierta o aparecen recursos con esos nombres, comprueba su estado antes de repetir. Conserva los IDs, revisiones y resultados sanitizados.
 
 El MID puede arrancar y servir `/health` sin una URL de gateway. La integración de negocio requiere el gateway del clúster y su configuración real. La primera ejecución automatizada exige la revisión del PR, las verificaciones de CI y la habilitación de `RESERVAS_CD_ENABLED` a nivel de repositorio una vez verificado el aprovisionamiento.
+
+## Evaluación de Sequelize y uuid (N17)
+
+El [issue #18](https://github.com/Subete-UD/reservas-subete/issues/18) queda abierto. La [evaluación de seguridad](SECURITY.md) registra que ambas auditorías devolvieron código 1 con dos entradas moderadas de un mismo aviso. El árbol instalado se verificó con código 0. No se encontró una ruta HTTP hacia las funciones afectadas en la base evaluada y la exposición queda sin determinar. Se recomienda conservar Sequelize 6, revisar el alcance al integrar persistencia y reevaluar una actualización compatible. Las dependencias conservan sus versiones.
+
+`npm run build` y `npm test` devolvieron código 0, con 160 de 160 pruebas aprobadas. La evaluación no incluyó Docker ni pruebas de persistencia contra PostgreSQL.
+
+La revalidación del 2026-11-26 mantuvo los resultados de auditoría. La evaluación registra por separado el hallazgo histórico de DG01 en el [PR #67](https://github.com/Subete-UD/reservas-subete/pull/67): el cambio revisado desactivaba la validación del servidor al habilitar TLS. El hallazgo corresponde a la configuración propuesta en ese PR y no al aviso de las dependencias.
+
+Al integrar DG01, main incorporó la validación del certificado con rejectUnauthorized: true. La evaluación de N17 conserva el alcance y los resultados de la fecha en que se realizó.
