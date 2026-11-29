@@ -191,6 +191,8 @@ Al integrar DG01, main incorporó la validación del certificado con rejectUnaut
 
 El README presenta las operaciones y el objeto Reserva aceptados por el Grupo C, la matriz de N19 y las diferencias con los OpenAPI vigentes. El alta confirmada separada, la unicidad de reservas activas, la cancelación atómica y la recuperación ante resultados ambiguos se registran como acuerdos de diseño.
 
-Quedan abiertos los estados activos exactos, los métodos y rutas internos, la semántica de idempotencia y errores, el redondeo y la política para reasignaciones y reservas antiguas. Los scopes y el enrutamiento del gateway dependen de N18. El issue #20 permanece abierto y este cambio aporta a N26 (#27).
+Nicolás comunicó la aceptación de ambos Daniel sobre filtro de activas, tres rutas internas, UUID e idempotencia, retención, recuperación, conciliación, COP con HALF_UP, cancelación atómica y reglas de participantes. El README conserva el contrato y distingue estas decisiones de la implementación actual.
+
+Sigue pendiente representar conductor_id en respuestas de reservas antiguas sin conductor conocido y precisar los detalles abiertos de interoperabilidad. N18 conserva scopes, routing, conectividad, idempotencia de cupos y notificaciones de reasignación con A. La aceptación comunicada no equivale a aprobación formal del PR #78.
 
 Compilación correcta, 273 pruebas aprobadas (121 CRUD y 152 MID), Redocly sin errores con dos advertencias conocidas de localhost, enlaces y anclas locales comprobados, y diff documental sin errores de espacios.

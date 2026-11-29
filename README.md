@@ -74,18 +74,38 @@ La raíz agrupa los workspaces, el lockfile, Docker Compose y el ejemplo de conf
 
 Ambas APIs ofrecen `GET /health` para diagnóstico sin cabecera interna. Las tablas publican **v0.2 aceptada por el Grupo C**. Los scopes son propuestas pendientes de [N18](https://github.com/Subete-UD/reservas-subete/issues/19).
 
-### Acuerdos internos y matriz de N19
+### Contrato interno CRUD–MID
 
-| Criterio | Decisión y operación o esquema | Responsable | Evidencia | Estado |
-| --- | --- | --- | --- | --- |
-| Operaciones y scopes | Rutas, entradas y éxitos de las tablas anteriores. Lecturas `reservas:leer`, escrituras `reservas:escribir`. | Nicolás, Daniel Gómez | v0.2 y requisitos §6.1 | Operaciones acordadas. Scopes pendientes de N18. |
-| Confirmación | El MID consulta duplicados, descuenta cupos y calcula el costo antes de pedir por gateway la persistencia confirmada con `idOperacion`. `POST /reservas` sigue creando pendientes y el PATCH conserva pendiente → confirmada. La persistencia interna confirmada es separada. Un rechazo definitivo permite compensar cupos descontados. Un timeout o resultado ambiguo exige consultar el resultado antes de compensar. | Daniel Gómez, Daniel Barrera | PR #71 y requisitos §6.2 | Garantías acordadas. Ruta, método y recuperación de `idOperacion` pendientes. |
-| Penalizaciones | El MID calcula el 50 % de `costo` si faltan menos de 60 minutos, en la misma unidad monetaria que `costo`. El CRUD guarda `cancelada` y `penalizacion` atómicamente con `idOperacion`. El MID evita devoluciones duplicadas o de cupos cuyo descuento no fue comprobado. | Daniel Barrera, Daniel Gómez | Requisitos §6.2 y PR #71 | Regla y atomicidad acordadas. Moneda, redondeo y recuperación pendientes. |
-| Reservas activas | Consultar por pasajero y ruta antes del descuento. Listado con `usuarioId`, `rutaId`, `estado` y paginación. PostgreSQL garantiza que dos escrituras concurrentes no creen dos reservas activas para el mismo par. Una lectura fallida se distingue de un resultado vacío. | Daniel Gómez, Daniel Barrera | PR #71 y OpenAPI CRUD | Unicidad acordada. Estados exactos y forma de consulta pendientes. |
-| Participantes | El MID obtiene el conductor de Rutas mediante el gateway y envía `conductor_id` al CRUD. El consumidor del MID no selecciona ese ID. CRUD lo devuelve en listado y detalle, y MID en la reserva confirmada. B compara ambos participantes persistidos y exige estado `completada` al validar una calificación. | Daniel Gómez, Daniel Barrera, Nicolás | v0.2 y requisitos §5.2 | Fuente, persistencia y exposición acordadas. Reasignaciones y reservas antiguas pendientes. |
-| Errores | Mantener por operación los estados respaldados abajo y distinguir validación, conflicto de negocio y fallo de dependencia. Una respuesta ambigua no acredita rechazo definitivo. | Nicolás y ambos Daniel | OpenAPI actuales y PR #71 | Casos existentes documentados. Catálogo interno y formato definitivo pendientes. |
+Los tres endpoints internos pasan por el gateway y quedan restringidos al cliente autorizado del MID. Los nombres definitivos de scopes y el routing se coordinan en [N18](https://github.com/Subete-UD/reservas-subete/issues/19).
 
-**Decisiones abiertas del Grupo C.** ¿Se consideran activas `pendiente` y `confirmada`? Esa es una propuesta sin aprobación. Si solo hay filtro de estado simple, se propone una consulta por cada estado acordado, con paginación suficiente para demostrar ausencia. ¿Qué verbos y rutas internas usar para confirmar, cancelar atómicamente y consultar el resultado? Se propone correlacionarlas por `idOperacion` estable y rechazar una repetición con datos diferentes. Quedan por definir ámbito, retención y recuperación. ¿Cómo tratar reasignaciones y registros antiguos? Se propone preservar el conductor confirmado y reconciliar los registros antiguos con evidencia verificable, sin inferir el ID. ¿Qué moneda, precisión y redondeo usar? Se propone acordarlos antes de publicar campos o ejemplos monetarios definitivos.
+| Operación | Entrada | Éxito y errores |
+| --- | --- | --- |
+| `POST /reservas/confirmadas` | UUID `idOperacion`, `ruta_id`, `pasajero_id`, `conductor_id`, `cupos`, `abordaje`, `descenso` y `costo` calculado por el MID. | 201 con `Reserva` confirmada. Repetición idéntica: 200 con la reserva existente. Mismo ID y datos distintos: 409. |
+| `GET /reservas/operaciones/{idOperacion}` | UUID de la operación. | 200 con `Reserva`, 404 si la operación aún no existe. |
+| `POST /reservas/{id}/cancelaciones` | `id` y `{idOperacion, penalizacion}`. | 200 con `Reserva`. Repetición idéntica: 200 sin otra escritura. El CRUD guarda estado y penalización atómicamente. |
+
+- **Activas.** `pendiente` y `confirmada`. El MID consulta antes de descontar con `GET /reservas?usuarioId={id}&rutaId={id}&estado=activa&page=1&limit=1`. `activa` solo es un filtro. PostgreSQL garantiza, incluso bajo concurrencia, máximo una activa por pasajero y ruta.
+- **Confirmación y recuperación.** El MID genera el UUID antes de descontar y lo reutiliza. El CRUD garantiza la unicidad y conserva el ID durante la vida de la reserva. Ante timeout, el MID consulta el resultado o reintenta con el mismo ID. Un 404 aislado no acredita un rechazo definitivo. `POST /reservas` sigue creando pendientes y el PATCH mantiene pendiente → confirmada.
+- **Compensación.** Tras rechazo definitivo de la escritura, el MID solicita devolver una sola vez los cupos efectivamente descontados. Ante resultado ambiguo, recupera o reintenta antes de compensar. Si no puede determinar el resultado, conserva la operación para conciliación y devuelve 503 con identificador de seguimiento.
+- **Penalización y cancelación.** El MID calcula 50 % de `costo` si faltan menos de 60 minutos para la salida, y cero a los 60 minutos o más. Los importes usan COP, dos decimales y redondeo decimal `HALF_UP` al centavo. El CRUD persiste el resultado junto con `cancelada`. El MID libera cupos una sola vez y conserva el progreso para recuperar fallos parciales. El PATCH público no permite eludir la cancelación interna.
+- **Participantes.** El MID toma el conductor de Rutas y el CRUD lo persiste. Una reasignación antes de completar exige notificación y actualización mediante el flujo a coordinar. Las lecturas no actualizan el conductor. Solo se completa con conductor efectivo identificado y, al completar, los participantes quedan inmutables. B comprueba los IDs persistidos y el estado `completada` para calificar.
+- **Datos antiguos.** El conductor se completa solo con evidencia fiable. Queda excluido inferir IDs o copiar automáticamente el conductor actual de la ruta. Sin conductor, la reserva no es apta para calificaciones ni puede pasar a `completada`.
+- **Errores internos.** Cuerpo `{codigo, mensaje, detalle?}`. 400 entrada inválida, 404 recurso u operación ausente, 409 duplicado, transición inválida o conflicto de idempotencia, y 503 dependencia indisponible o resultado pendiente de conciliación. El error de conciliación incluye un identificador de seguimiento.
+
+### Matriz de N19
+
+| Criterio | Evidencia y tareas | Estado |
+| --- | --- | --- |
+| Operaciones y scopes | Tablas CRUD, MID e internas. N20, DG13 y DG16. | Operaciones aceptadas por el Grupo C. Scopes y acceso efectivo pendientes de N18. |
+| Confirmación y compensación | Alta separada, UUID, consulta de resultado y devolución condicionada. DG13, DB09, DB10 y DB16. | Aceptado. Implementación pendiente. |
+| Penalización | Umbral, COP y HALF_UP, escritura atómica y recuperación. DG10, DG13 y DB13–DB16. | Aceptado. Implementación pendiente. |
+| Activas | Filtro especial, estados y unicidad concurrente. DG11, DG13, DB05 y DB19. | Aceptado. Implementación pendiente. |
+| Participantes | Origen, persistencia, reasignación, datos antiguos e inmutabilidad. DG13, DB02, DB09 y N18. | Aceptado internamente. Falta representación de respuestas antiguas y coordinación con A. |
+| Errores | Formato interno y catálogo por tipo de fallo. DG14, DG16, N20 y DB20. | Aceptado a nivel de categorías. Detalles de interoperabilidad pendientes. |
+
+La aceptación de Daniel Gómez y Daniel Barrera fue comunicada por Nicolás. La revisión formal del PR se verifica por separado.
+
+**Decisiones abiertas.** En v0.2, `Reserva.conductor_id` tiene tipo string. Falta acordar cómo responde el CRUD al listar o consultar una reserva antigua sin valor fiable. Queda sin elegir entre omisión, valor nulo o error. También falta precisar el código de negocio y la ubicación del identificador en el 503 de conciliación, cómo compara el CRUD los datos de un reintento, cómo presenta el GET de operación el resultado después de cambios de estado, y qué cancelaciones públicas puede permitir el PATCH sin eludir el flujo interno. N18 debe acordar scopes, routing, conectividad, idempotencia de cupos y notificación de reasignaciones con A.
 
 ### Errores respaldados y diferencias con los OpenAPI
 
@@ -102,7 +122,7 @@ Ambas APIs ofrecen `GET /health` para diagnóstico sin cabecera interna. Las tab
 
 El cuerpo común de error es `{codigo, mensaje, detalle}`. Los borradores dejan `detalle` opcional. El cliente genérico espera ese objeto para preservar el error de negocio. En el gateway, 401 corresponde a autenticación y 403 a scope insuficiente. En el servicio, la cabecera interna ausente produce 401 y la incorrecta 403. El cliente trata respuestas incompatibles de dependencias como 502 controlado en los clientes específicos que ya validan respuestas.
 
-Los borradores y el modelo vigente carecen de `conductor_id`. El PATCH documentado recibe solo `estado`. Los borradores no definen la persistencia confirmada separada, la consulta de resultado ni el guardado atómico con penalización. En el CRUD actual únicamente está implementado el listado protegido, sin `conductor_id`. Los endpoints de negocio del MID siguen pendientes.
+Los borradores y el modelo vigente carecen de `conductor_id`. El PATCH documentado recibe solo `estado`. Los borradores no definen las tres rutas internas ni el filtro especial activa. En el CRUD actual únicamente está implementado el listado protegido, sin `conductor_id`. Los endpoints de negocio del MID siguen pendientes.
 
 [OpenAPI CRUD](contracts/reservas-crud.yaml) · [OpenAPI MID](contracts/reservas-mid.yaml) · [Requisitos del clúster, §6](docs/REQUIREMENTS.md#6-grupo-reservas) · [Acuerdos históricos, PR #71](https://github.com/Subete-UD/reservas-subete/pull/71) · [N19](https://github.com/Subete-UD/reservas-subete/issues/20)
 
