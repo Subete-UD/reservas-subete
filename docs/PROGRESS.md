@@ -1,5 +1,13 @@
 # Progreso de reservas-subete
 
+## Preparación del CD (N24)
+
+La rama de [N24](https://github.com/Subete-UD/reservas-subete/issues/25) incorpora el workflow CD con OIDC, publicación de las dos imágenes por SHA, migración puntual y prueba de humo en el entorno interno. La variable de repositorio `RESERVAS_CD_ENABLED` debe habilitarse después de autorizar el primer despliegue. El pipeline registra la fase que falla y deja la decisión de recuperación fuera del workflow.
+
+Pasaron 273 pruebas de Jest, compilación, Redocly, actionlint y la construcción local de ambas imágenes. Una simulación verificó el orden del pipeline y que una migración fallida impide desplegar. El script de humo respondió según lo esperado ante dos servicios HTTP simulados y una URL inválida. No se ejecutó el workflow en GitHub ni se operó sobre Azure.
+
+Azure CLI confirmó el Environment de Container Apps sin VNet, ambas apps con ingreso interno, el ACR y la identidad federada. La base de Reservas y los dos Jobs faltan. Queda por aprobar la conectividad privada y el alcance de permisos de esos Jobs, y comprobar la ruta del gateway antes de habilitar el pipeline. El issue permanece abierto.
+
 ## Preparación de PostgreSQL administrado (N23)
 
 La rama de [N23](https://github.com/Subete-UD/reservas-subete/issues/24) prepara la conexión del CRUD a Azure con las variables existentes y TLS obligatorio para el FQDN de Azure PostgreSQL. La imagen final incorpora las migraciones existentes y su CLI para una ejecución puntual. El MID conserva el acceso HTTP mediante el gateway.

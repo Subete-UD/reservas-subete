@@ -21,6 +21,7 @@ COPY --from=build /app/apps/reservas-crud/dist/ ./apps/reservas-crud/dist/
 COPY apps/reservas-crud/.sequelizerc ./apps/reservas-crud/.sequelizerc
 COPY apps/reservas-crud/config/config.js ./apps/reservas-crud/config/config.js
 COPY apps/reservas-crud/migrations/ ./apps/reservas-crud/migrations/
+COPY apps/reservas-crud/scripts/smoke-production.cjs ./apps/reservas-crud/scripts/smoke-production.cjs
 WORKDIR /app/apps/reservas-crud
 USER node
 EXPOSE 3001

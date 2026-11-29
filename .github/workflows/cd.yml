@@ -1,0 +1,53 @@
+name: CD Reservas
+
+on:
+  pull_request:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reservas-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Publicar, migrar, desplegar y verificar
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.ref == 'refs/heads/main' &&
+      vars.RESERVAS_CD_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+      AZURE_RESOURCE_GROUP: subete_gr
+      AZURE_ACR: acrsubetereservas
+      AZURE_ACR_LOGIN_SERVER: acrsubetereservas.azurecr.io
+      AZURE_CRUD_APP: ca-reservas-crud
+      AZURE_MID_APP: ca-reservas-mid
+      AZURE_MIGRATION_JOB: ${{ vars.RESERVAS_MIGRATION_JOB }}
+      AZURE_SMOKE_JOB: ${{ vars.RESERVAS_SMOKE_JOB }}
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - name: Obtener el commit fusionado
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+
+      - name: Autenticar en Azure por OIDC
+        uses: azure/login@7ddb5af1ef8758cf1353cf3b42f940aee27ba21c # v3.0.2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Publicar, aplicar migraciones y verificar las dos APIs
+        run: bash .github/scripts/deploy-reservas.sh

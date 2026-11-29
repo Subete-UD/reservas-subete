@@ -11,6 +11,8 @@
     "migrate": "sequelize-cli db:migrate --env development",
     "migrate:production": "sequelize-cli db:migrate --env production",
     "migrate:verify:production": "node dist/config/verify-schema.js",
+    "migrate:release": "npm run migrate:production && npm run migrate:verify:production",
+    "smoke:production": "node scripts/smoke-production.cjs",
     "premigrate:test": "npm run build",
     "migrate:test": "sequelize-cli db:migrate --env test",
     "premigrate:undo": "npm run build",
