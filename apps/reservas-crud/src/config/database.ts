@@ -77,8 +77,8 @@ function pool(): PoolOptions {
   return { max, min };
 }
 
-function opcionesComunes(): Options {
-  const ssl = dialectOptions();
+function opcionesComunes(host?: string): Options {
+  const ssl = dialectOptions(process.env, host);
 
   return {
     dialect: dialecto(),
@@ -127,8 +127,8 @@ function mensajeSeguro(error: unknown): string {
   return `Error de conexión no identificado${codigo ? ` (código ${codigo})` : ""}: revisa la configuración de PostgreSQL.`;
 }
 
-const opciones = opcionesComunes();
 const url = urlDatabase();
+const opciones = opcionesComunes(url ? new URL(url).hostname : undefined);
 
 export const sequelize = url
   ? new Sequelize(url, opciones)

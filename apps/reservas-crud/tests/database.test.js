@@ -177,6 +177,16 @@ describe("Configuración de PostgreSQL en reservas-crud", () => {
     });
   });
 
+  test("exige TLS para el destino Azure efectivo de DATABASE_URL o DB_HOST", () => {
+    const host = "subete-reservas-pg.postgres.database.azure.com";
+    entornoDirecto({ DB_HOST: host, DB_SSL: "false" });
+    expect(() => cargarModulo()).toThrow("DB_SSL=true es obligatorio para Azure");
+
+    entornoDirecto({ DATABASE_URL: `postgresql://${host}/reservas`, DB_SSL: undefined });
+    expect(() => cargarModulo()).toThrow("DB_SSL=true es obligatorio para Azure");
+    expect(mockConstructorCalls).toHaveLength(0);
+  });
+
   test("convierte los saltos de línea literales de DB_SSL_CA en el PEM", () => {
     entornoDirecto({
       DB_SSL: "true",

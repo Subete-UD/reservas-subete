@@ -97,6 +97,48 @@ La migración `20261126000000-create-reservas.js` crea la tabla `reservas` con l
 
 En esta entrega no se ejecutó el ciclo real `migrate → undo:all → migrate` contra PostgreSQL: no había `.env`, motor Docker ni `psql` disponibles en el entorno de desarrollo. La comprobación automatizada usa `queryInterface` simulado. Los diez datos semilla de la sección 6.1 siguen pendientes y quedan fuera del alcance de DG03.
 
+### Despliegue del CRUD en Azure (N23)
+
+En `ca-reservas-crud` configura las siguientes variables. Usa las mismas opciones de conexión para la ejecución puntual de migraciones, con el usuario autorizado para modificar el esquema.
+
+| Variable | Valor o procedencia |
+| --- | --- |
+| `CRUD_PORT` | `3001`, igual al puerto interno de destino del ingreso. |
+| `DB_HOST` | `subete-reservas-pg.postgres.database.azure.com`. Usa el FQDN para la comprobación del hostname en TLS. |
+| `DB_PORT` | `5432`. |
+| `DB_NAME` | `<BASE_RESERVAS>`, una vez creada y confirmada. |
+| `DB_USER` | `<USUARIO_CRUD>` en la API y `<USUARIO_MIGRACIONES>` en la ejecución puntual. |
+| `DB_PASSWORD` | Referencia al secreto correspondiente de Container Apps (`secretref:<NOMBRE_SECRETO>`). |
+| `DB_SSL` | `true`. El conector lo exige para el dominio de PostgreSQL Flexible Server de Azure. |
+| `DB_SSL_CA` | Opcional. PEM de la CA raíz de confianza si la imagen no confía en ella. Admite saltos de línea literales o `\\n`. |
+| `DB_LOGGING` | `false`. |
+| `GATEWAY_INTERNAL_SECRET` | Referencia al secreto de la cabecera interna, solo para la API. |
+
+Con esta modalidad, deja `DATABASE_URL` sin definir para evitar que prevalezca sobre `DB_*`. Node y el driver verifican el certificado y el hostname con el FQDN. Mantén la CA raíz de confianza y revisa la rotación de certificados antes de fijar una CA manualmente. [TLS de Azure PostgreSQL](https://learn.microsoft.com/en-us/azure/postgresql/security/security-tls-how-to-connect)
+
+La imagen final del CRUD contiene el CLI fijado en el lockfile y las migraciones existentes. Desde la raíz se construye con `docker build -f apps/reservas-crud/Dockerfile -t reservas-crud:<VERSION> .`. Ejecuta estos comandos **una sola vez por versión**, en una tarea puntual con la misma imagen y conectividad autorizada. Detén la puesta en servicio si alguno falla.
+
+```sh
+npm run migrate:production
+npm run migrate:verify:production
+```
+
+El segundo comando comprueba el registro de todas las migraciones de la imagen y ejecuta una lectura de la tabla con el modelo. Termina con código distinto de cero si falta el esquema. El arranque normal de las réplicas conserva `node dist/server.js` y solo verifica la conexión.
+
+El MID sigue configurando el origen del gateway mediante `GATEWAY_URL` y sus credenciales de cliente correspondientes. El gateway debe poder llegar al ingreso interno del CRUD. El MID no necesita una URL directa al CRUD ni credenciales de PostgreSQL.
+
+Queda pendiente confirmar la base lógica y sus usuarios, y autorizar la salida desde `cae-subete` hacia el puerto 5432 del servidor. Con acceso público y sin reglas de firewall, la conectividad aún no está verificada. La política de red debe permitir únicamente el origen aprobado para el CRUD y la tarea de migración. [Acceso público a Azure PostgreSQL](https://learn.microsoft.com/en-us/azure/postgresql/network/concepts-networking-public)
+
+### Despliegue continuo (N24)
+
+Azure Container Apps mantiene las APIs como servicios separados y permite escalar las réplicas a cero. ACR conserva imágenes identificables por el SHA publicado. El [workflow CD](.github/workflows/cd.yml) toma el commit fusionado de un PR hacia `main`, usa el Environment `production` y autentica con OIDC. La elección de Azure y OIDC corresponde al proyecto. El disparador, la publicación y la prueba de humo son requisitos del [enunciado general, §§8–10](docs/GENERAL_REQUIREMENTS.md#9-despliegue-y-pipeline).
+
+El workflow queda deshabilitado mientras la variable de repositorio `RESERVAS_CD_ENABLED` esté ausente o no sea `true`. Después de autorizar el primer despliegue y verificar N23, configura esa variable y fusiona un PR aprobado. La federación existente corresponde a `id-subete-github-cd` y usa `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` y `AZURE_SUBSCRIPTION_ID`. [OIDC de GitHub Actions en Azure](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect)
+
+Antes de habilitar el workflow, deben existir dos Container Apps Jobs manuales en el mismo entorno que las APIs. Configura sus nombres en `RESERVAS_MIGRATION_JOB` y `RESERVAS_SMOKE_JOB` del Environment `production` o del repositorio. Cada job necesita una identidad de lectura de las imágenes en ACR. El job de migración debe tener paralelismo 1, reintentos de réplica 0 y las variables de la base con el usuario de migraciones. El job de humo solo necesita `SMOKE_CRUD_URL` y `SMOKE_MID_URL` con los orígenes internos reales. La identidad OIDC requiere lectura, inicio y consulta de ejecuciones en sus dos jobs, además de publicar en ACR y actualizar las dos apps. Los permisos de los jobs se definen por recurso después de su aprobación. [Container Apps Jobs](https://learn.microsoft.com/en-us/azure/container-apps/jobs)
+
+El workflow serializa los despliegues y descarta un SHA que ya no encabeza `main` antes de publicar. Ejecuta `npm run migrate:release` con la imagen CRUD, espera su resultado, actualiza las dos revisiones y ejecuta `npm run smoke:production` dentro del entorno. Una migración fallida impide actualizar las APIs. Si falla una revisión o la prueba de humo, el workflow falla y deja en el resumen la fase alcanzada y las revisiones disponibles. La revisión anterior puede seguir atendiendo después de migrar. Por eso cualquier DDL futuro debe ser compatible con la revisión anterior hasta completar el cambio. Si una API ya cambió de revisión, evalúa la compatibilidad del esquema antes de revertir la imagen. El workflow carece de rollback automático del esquema y las correcciones se integran en otro PR.
+
 ### Conexión al gateway del clúster
 
 - **Gateway en el host.** Usa `GATEWAY_URL=http://host.docker.internal:PUERTO` en Compose y configura el gateway para escuchar en una interfaz alcanzable desde Docker. El gateway puede llegar a las APIs por los puertos publicados en el host. Si ejecutas el MID con npm desde el host, usa el origen que corresponda, por ejemplo `http://127.0.0.1:PUERTO`.

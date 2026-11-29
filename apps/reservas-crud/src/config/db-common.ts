@@ -79,10 +79,16 @@ function normalizarHost(host: string): string {
   return host.replace(/^\[|\]$/g, "").toLowerCase();
 }
 
-export function dialectOptions(entorno: NodeJS.ProcessEnv = process.env): Options["dialectOptions"] {
+export function dialectOptions(
+  entorno: NodeJS.ProcessEnv = process.env,
+  host = entorno.DB_HOST
+): Options["dialectOptions"] {
   const habilitado = (entorno.DB_SSL?.trim().toLowerCase() || "false") === "true";
 
   if (!habilitado) {
+    if (host && /\.postgres\.database\.azure\.com\.?$/i.test(host.trim())) {
+      throw new Error("DB_SSL=true es obligatorio para Azure Database for PostgreSQL.");
+    }
     return undefined;
   }
 
@@ -97,8 +103,8 @@ export function dialectOptions(entorno: NodeJS.ProcessEnv = process.env): Option
   };
 }
 
-function configuracionComun(entorno: NodeJS.ProcessEnv): Omit<ConfiguracionDb, "database"> {
-  const ssl = dialectOptions(entorno);
+function configuracionComun(entorno: NodeJS.ProcessEnv, host?: string): Omit<ConfiguracionDb, "database"> {
+  const ssl = dialectOptions(entorno, host);
   const max = enteroOpcional("DB_POOL_MAX", entorno, 5, 1, 100);
   const min = enteroOpcional("DB_POOL_MIN", entorno, 0, 0, 100);
 
@@ -160,15 +166,16 @@ export function seleccionarConfiguracion(
   entornoAplicacion: string = entorno.NODE_ENV ?? "development"
 ): ConfiguracionDb {
   const mensaje = "para ejecutar las migraciones.";
-  const comun = configuracionComun(entorno);
+  const esPrueba = entornoAplicacion === "test";
+  const url = leerUrl(esPrueba ? "DATABASE_URL_TEST" : "DATABASE_URL", entorno);
+  const destinoUrl = url ? datosDeUrl(new URL(url)) : undefined;
+  const comun = configuracionComun(entorno, destinoUrl?.host);
 
-  if (entornoAplicacion === "test") {
-    const urlTest = leerUrl("DATABASE_URL_TEST", entorno);
+  if (url && destinoUrl) {
+    return { ...comun, url, ...destinoUrl };
+  }
 
-    if (urlTest) {
-      return { ...comun, url: urlTest, ...datosDeUrl(new URL(urlTest)) };
-    }
-
+  if (esPrueba) {
     const nombreTest = entorno.DB_NAME_TEST?.trim();
 
     if (!nombreTest) {
@@ -183,12 +190,6 @@ export function seleccionarConfiguracion(
       username: obligatorio("DB_USER", entorno, mensaje),
       password: obligatorioSinRecorte("DB_PASSWORD", entorno, mensaje)
     };
-  }
-
-  const url = leerUrl("DATABASE_URL", entorno);
-
-  if (url) {
-    return { ...comun, url, ...datosDeUrl(new URL(url)) };
   }
 
   return {

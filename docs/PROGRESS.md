@@ -1,5 +1,25 @@
 # Progreso de reservas-subete
 
+## Preparación del CD (N24)
+
+La rama de [N24](https://github.com/Subete-UD/reservas-subete/issues/25) incorpora el workflow CD con OIDC, publicación de las dos imágenes por SHA, migración puntual y prueba de humo en el entorno interno. La variable de repositorio `RESERVAS_CD_ENABLED` debe habilitarse después de autorizar el primer despliegue. El pipeline registra la fase que falla y deja la decisión de recuperación fuera del workflow.
+
+Pasaron 273 pruebas de Jest, compilación, Redocly, actionlint y la construcción local de ambas imágenes. Una simulación verificó el orden del pipeline y que una migración fallida impide desplegar. El script de humo respondió según lo esperado ante dos servicios HTTP simulados y una URL inválida. No se ejecutó el workflow en GitHub ni se operó sobre Azure.
+
+Azure CLI confirmó el Environment de Container Apps sin VNet, ambas apps con ingreso interno, el ACR y la identidad federada. La base de Reservas y los dos Jobs faltan. Queda por aprobar la conectividad privada y el alcance de permisos de esos Jobs, y comprobar la ruta del gateway antes de habilitar el pipeline. El issue permanece abierto.
+
+## Preparación de PostgreSQL administrado (N23)
+
+La rama de [N23](https://github.com/Subete-UD/reservas-subete/issues/24) prepara la conexión del CRUD a Azure con las variables existentes y TLS obligatorio para el FQDN de Azure PostgreSQL. La imagen final incorpora las migraciones existentes y su CLI para una ejecución puntual. El MID conserva el acceso HTTP mediante el gateway.
+
+Pasaron la compilación de ambos workspaces, 273 pruebas de Jest y la validación de Docker Compose. En Docker, con PostgreSQL 16.11 desechable y TLS, la verificación del esquema falló antes de migrar y pasó después. Repetir la migración dejó el esquema al día. El driver rechazó una CA no confiable y un hostname incorrecto. El CRUD respondió 200 en `/health` y en el listado con cabecera válida, y 401 para el listado sin cabecera.
+
+Quedan por confirmar en Azure la base lógica, los usuarios y sus permisos, las referencias a secretos y la salida autorizada desde Container Apps. La prueba local no valida la conectividad de Azure ni su cadena de certificados. El issue permanece abierto.
+
+La inclusión del CLI en la imagen final conserva las versiones e integridades del lockfile. `npm audit --omit=dev` salió con código 1 y reportó siete entradas moderadas, incluidas las dos de Sequelize/uuid y cinco del árbol del CLI. Queda pendiente evaluar esos avisos antes del despliegue.
+
+La auditoría repetida confirmó tres avisos subyacentes. En la API, Sequelize 6.37.8 incorpora uuid 8.3.2. En el CLI 6.6.5, js-beautify y editorconfig propagan avisos de glob 10.5.0 y minimatch 9.0.9. El arranque HTTP carece de llamadas al CLI. Las migraciones recorren archivos incluidos en la imagen, con rutas controladas por el repositorio. Esa separación limita la exposición esperada y deja los paquetes instalados. No se aplicaron cambios de versión. Se debe decidir si se acepta el riesgo para la demostración o se separa el artefacto de migración del de la API. [Aviso de uuid](https://github.com/advisories/GHSA-w5hq-g745-h8pq) · [Aviso de glob](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) · [Aviso de minimatch](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+
 ## Línea base
 
 La inspección anterior identificó `main` alineada con la referencia local `origin/main`, con el árbol limpio y el último commit `eac501e` (`docs: define OpenAPI contracts for reservations`). Al iniciar la documentación de contexto, Git mostraba `docs/REQUIREMENTS.md` y `docs/GENERAL_REQUIREMENTS.md` como archivos locales sin seguimiento.
@@ -144,3 +164,16 @@ OpenAPI declara las restricciones de los validadores. Pasaron compilación, 237 
 ### Seguimiento de revisión DG05
 
 OpenAPI declara los errores del listado. Falta verificar el listado autenticado con PostgreSQL desechable. Pasaron compilación, 253 pruebas locales y validación OpenAPI.
+## N23 y N24 — Infraestructura y entrega privada de Reservas
+
+| Evidencia | Resultado |
+| --- | --- |
+| Red y PostgreSQL | Entorno interno `cae-subete-reservas`, perfil Consumption. Private Endpoint `10.221.32.68`. La ejecución `job-reservas-pg-diagnostico-sejc4zv` verificó DNS, TCP 5432 y TLS 1.3 con cadena y hostname. El Job temporal se retiró. |
+| Base y roles | Azure confirmó `reservas_db`. El bootstrap `job-reservas-pg-bootstrap-1enupts` terminó en `Succeeded` y se retiró el Job temporal. La autenticación independiente de los roles y la migración todavía requieren ejecución. |
+| Artefactos iniciales | CRUD `sha256:16b9857393f9d6daf6efa71fb0e347e4684a83ab0927ff2b7362a858844e2e1d`. MID `sha256:eaf81dfee44c0dc09457dd4a709fc640bb5b500e32fd61b6247231d7c584ed20`. Ambos publicados en `acrsubetereservas`, etiqueta `83783ab79bab00b2667f85225a867b1097a57901`. |
+| Validaciones locales | Compilación exitosa y 273 pruebas aprobadas (121 CRUD y 152 MID). Redocly 2.82.0 validó ambos contratos con dos advertencias conocidas de localhost. Se construyeron ambas imágenes. |
+| CD | Preparado para publicar los artefactos del commit fusionado, verificar los digests, migrar y ejecutar el smoke privado. El interruptor de producción permanece desactivado mientras se comprueban los recursos y permisos. |
+
+Para el aprovisionamiento inicial, el operador ejecuta `& .github/scripts/bootstrap-reservas.ps1` desde la raíz autenticado en Azure. Introduce las dos contraseñas de los roles en prompts ocultos. El script emplea un cuerpo HTTPS en memoria y referencias a secretos de Container Apps y Jobs. Si una ejecución queda incierta o aparecen recursos con esos nombres, comprueba su estado antes de repetir. Conserva los IDs, revisiones y resultados sanitizados.
+
+El MID puede arrancar y servir `/health` sin una URL de gateway. La integración de negocio requiere el gateway del clúster y su configuración real. La primera ejecución automatizada exige la revisión del PR, las verificaciones de CI y la habilitación de `RESERVAS_CD_ENABLED` a nivel de repositorio una vez verificado el aprovisionamiento.
