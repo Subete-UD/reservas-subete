@@ -164,3 +164,16 @@ OpenAPI declara las restricciones de los validadores. Pasaron compilación, 237 
 ### Seguimiento de revisión DG05
 
 OpenAPI declara los errores del listado. Falta verificar el listado autenticado con PostgreSQL desechable. Pasaron compilación, 253 pruebas locales y validación OpenAPI.
+## N23 y N24 — Infraestructura y entrega privada de Reservas
+
+| Evidencia | Resultado |
+| --- | --- |
+| Red y PostgreSQL | Entorno interno `cae-subete-reservas`, perfil Consumption. Private Endpoint `10.221.32.68`. La ejecución `job-reservas-pg-diagnostico-sejc4zv` verificó DNS, TCP 5432 y TLS 1.3 con cadena y hostname. El Job temporal se retiró. |
+| Base y roles | Azure confirmó `reservas_db`. El bootstrap `job-reservas-pg-bootstrap-1enupts` terminó en `Succeeded` y se retiró el Job temporal. La autenticación independiente de los roles y la migración todavía requieren ejecución. |
+| Artefactos iniciales | CRUD `sha256:16b9857393f9d6daf6efa71fb0e347e4684a83ab0927ff2b7362a858844e2e1d`. MID `sha256:eaf81dfee44c0dc09457dd4a709fc640bb5b500e32fd61b6247231d7c584ed20`. Ambos publicados en `acrsubetereservas`, etiqueta `83783ab79bab00b2667f85225a867b1097a57901`. |
+| Validaciones locales | Compilación exitosa y 273 pruebas aprobadas (121 CRUD y 152 MID). Redocly 2.82.0 validó ambos contratos con dos advertencias conocidas de localhost. Se construyeron ambas imágenes. |
+| CD | Preparado para publicar los artefactos del commit fusionado, verificar los digests, migrar y ejecutar el smoke privado. El interruptor de producción permanece desactivado mientras se comprueban los recursos y permisos. |
+
+Para el aprovisionamiento inicial, el operador ejecuta `& .github/scripts/bootstrap-reservas.ps1` desde la raíz autenticado en Azure. Introduce las dos contraseñas de los roles en prompts ocultos. El script emplea un cuerpo HTTPS en memoria y referencias a secretos de Container Apps y Jobs. Si una ejecución queda incierta o aparecen recursos con esos nombres, comprueba su estado antes de repetir. Conserva los IDs, revisiones y resultados sanitizados.
+
+El MID puede arrancar y servir `/health` sin una URL de gateway. La integración de negocio requiere el gateway del clúster y su configuración real. La primera ejecución automatizada exige la revisión del PR, las verificaciones de CI y la habilitación de `RESERVAS_CD_ENABLED` a nivel de repositorio una vez verificado el aprovisionamiento.

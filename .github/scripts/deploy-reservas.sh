@@ -23,7 +23,7 @@ assert_main() {
 preflight() {
   local app job app_environment job_environment
   app_environment=$(az_app show --name "$AZURE_CRUD_APP" --query properties.environmentId -o tsv)
-  [[ -n "$app_environment" && "$app_environment" != None ]]
+  [[ "${app_environment##*/}" == "$AZURE_CONTAINER_APPS_ENVIRONMENT" ]]
   for app in "$AZURE_CRUD_APP" "$AZURE_MID_APP"; do
     [[ "$(az_app show --name "$app" --query properties.environmentId -o tsv)" == "$app_environment" ]]
     [[ "$(az_app show --name "$app" --query properties.configuration.activeRevisionsMode -o tsv)" == Single ]]
@@ -49,7 +49,7 @@ preflight() {
 }
 
 run_job() {
-  local job=$1 script=$2 execution status attempt
+  local job=$1 script=$2 execution status attempt actual_image
   execution=$(az_app job start --name "$job" --image "$crud_image" \
     --command npm --args run "$script" --query name -o tsv)
   [[ -n "$execution" && "$execution" != None ]]
@@ -58,8 +58,12 @@ run_job() {
     status=$(az_app job execution show --name "$job" --job-execution-name "$execution" \
       --query properties.status -o tsv)
     case "$status" in
-      Succeeded) return 0 ;;
-      Failed|Stopped) echo "La tarea $job terminó con estado $status."; return 1 ;;
+      Succeeded)
+        actual_image=$(az_app job execution show --name "$job" --job-execution-name "$execution" --query "properties.template.containers[0].image" -o tsv)
+        [[ "$actual_image" == "$crud_image" ]] || { echo "Digest inesperado en $job."; return 1; }
+        printf -- '- Job completado con imagen verificada: `%s`\n' "$actual_image" >> "$GITHUB_STEP_SUMMARY"
+        return 0 ;;
+      Failed|Stopped|Degraded) echo "La tarea $job terminó con estado $status."; return 1 ;;
     esac
     sleep 10
   done
@@ -68,7 +72,7 @@ run_job() {
 }
 
 deploy_app() {
-  local app=$1 image=$2 revision ready attempt
+  local app=$1 image=$2 revision ready attempt actual_image
   revision=$(az_app update --name "$app" --image "$image" \
     --revision-suffix "$revision_suffix" --query properties.latestRevisionName -o tsv)
   [[ "$revision" == "$app--$revision_suffix" ]]
@@ -76,6 +80,8 @@ deploy_app() {
   for ((attempt = 0; attempt < 36; attempt++)); do
     ready=$(az_app show --name "$app" --query properties.latestReadyRevisionName -o tsv)
     if [[ "$ready" == "$revision" ]]; then
+      actual_image=$(az_app revision show --name "$app" --revision "$revision" --query "properties.template.containers[0].image" -o tsv)
+      [[ "$actual_image" == "$image" ]] || { echo "Digest inesperado en $revision."; return 1; }
       return 0
     fi
     sleep 10
@@ -98,6 +104,17 @@ docker build -f apps/reservas-mid/Dockerfile -t "$mid_image" .
 assert_main
 docker push "$crud_image"
 docker push "$mid_image"
+
+pinned_image() {
+  local repository=$1 digest
+  digest=$(az acr repository show --name "$AZURE_ACR" --image "$repository:$RELEASE_SHA" --query digest -o tsv)
+  [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || return 1
+  printf '%s/%s@%s' "$AZURE_ACR_LOGIN_SERVER" "$repository" "$digest"
+}
+crud_image=$(pinned_image reservas-crud)
+mid_image=$(pinned_image reservas-mid)
+printf -- '- Commit: `%s`\n- CRUD: `%s`\n- MID: `%s`\n' "$RELEASE_SHA" "$crud_image" "$mid_image" >> "$GITHUB_STEP_SUMMARY"
+assert_main
 
 phase=migracion
 run_job "$AZURE_MIGRATION_JOB" migrate:release

@@ -1,4 +1,6 @@
 const { setTimeout: esperar } = require("node:timers/promises");
+const { randomUUID } = require("node:crypto");
+const { sequelize } = require("../dist/config/database");
 
 function destino(variable) {
   try {
@@ -36,9 +38,44 @@ async function main() {
   const crud = destino("SMOKE_CRUD_URL");
   const mid = destino("SMOKE_MID_URL");
   await Promise.all([verificar("CRUD", crud), verificar("MID", mid)]);
+  const secreto = process.env.GATEWAY_INTERNAL_SECRET;
+  if (!secreto?.trim()) throw new Error("Falta el secreto interno para el smoke.");
+  const reservas = new URL("/reservas", crud);
+  for (const [estado, cabecera, codigo] of [
+    [401, {}, "cabecera_gateway_ausente"],
+    [403, { "x-gateway-secret": randomUUID() }, "cabecera_gateway_invalida"],
+    [200, { "x-gateway-secret": secreto }]
+  ]) {
+    const respuesta = await fetch(reservas, {
+      headers: cabecera,
+      redirect: "manual",
+      signal: AbortSignal.timeout(5000)
+    });
+    const cuerpo = await respuesta.json();
+    if (respuesta.status !== estado || (codigo && cuerpo?.codigo !== codigo)) {
+      throw new Error(`GET /reservas no cumplió la comprobación ${estado}.`);
+    }
+    console.log(`CRUD GET /reservas ${estado}.`);
+  }
+
+  try {
+    await sequelize.query("SELECT id FROM public.reservas LIMIT 1", { logging: false });
+    const [filas] = await sequelize.query(`
+      SELECT current_user = 'reservas_app' AND current_database() = 'reservas_db'
+        AND (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid())
+        AND has_table_privilege(current_user, 'public.reservas', 'SELECT')
+        AND NOT has_any_column_privilege(current_user, 'public.reservas', 'INSERT,UPDATE')
+        AND NOT has_table_privilege(current_user, 'public.reservas', 'DELETE,TRUNCATE')
+        AND NOT has_schema_privilege(current_user, 'public', 'CREATE') AS valido
+    `, { logging: false });
+    if (filas[0]?.valido !== true) throw new Error("Permisos, identidad o TLS inesperados.");
+    console.log("PostgreSQL: lectura real, TLS y permisos mínimos verificados.");
+  } finally {
+    await sequelize.close();
+  }
 }
 
-void main().catch((error) => {
-  console.error(error.message);
+void main().catch(() => {
+  console.error("Falló el smoke privado. Revisa la última comprobación completada.");
   process.exitCode = 1;
 });
