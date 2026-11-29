@@ -62,7 +62,7 @@ La raíz agrupa los workspaces, el lockfile, Docker Compose y el ejemplo de conf
 | `PATCH /reservas/{id}/estado` | `id` y `{estado}` | 200, `Reserva` actualizada | `reservas:escribir` |
 | `DELETE /reservas/{id}` | `id` de reserva pendiente | 204, sin cuerpo | `reservas:escribir` |
 
-`pagination` contiene `page`, `limit`, `total` y `totalPages`. `Reserva` contiene `id`, `ruta_id`, `pasajero_id`, `conductor_id`, `cupos`, `abordaje`, `descenso`, `costo`, `estado`, `penalizacion`, `creado_en` y `actualizado_en`. `conductor_id` es un `string` obligatorio y no nulo desde la creación de toda reserva, pendiente o confirmada. Los estados son `pendiente`, `confirmada`, `cancelada` y `completada`. Las transiciones oficiales son pendiente → confirmada o cancelada y confirmada → completada o cancelada. Las demás devuelven 409.
+`pagination` contiene `page`, `limit`, `total` y `totalPages`. `Reserva` contiene `id`, `ruta_id`, `pasajero_id`, `conductor_id`, `cupos`, `abordaje`, `descenso`, `costo`, `estado`, `penalizacion`, `creado_en` y `actualizado_en`. `conductor_id` es un `string` obligatorio y no nulo desde la creación de toda reserva, pendiente o confirmada. Los estados son `pendiente`, `confirmada`, `cancelada` y `completada`. El PATCH público de v0.2 solo permite pendiente → confirmada y confirmada → completada, con sus validaciones. Toda solicitud por PATCH hacia `cancelada` devuelve 409 con `codigo: "cancelacion_requiere_mid"`. Las reservas pendientes y confirmadas se cancelan mediante el endpoint público del MID y la operación interna atómica. Las demás transiciones inválidas devuelven 409.
 
 ### MID
 
@@ -80,13 +80,14 @@ Los tres endpoints internos pasan por el gateway y quedan restringidos al client
 
 | Operación | Entrada | Éxito y errores |
 | --- | --- | --- |
-| `POST /reservas/confirmadas` | UUID `idOperacion`, `ruta_id`, `pasajero_id`, `conductor_id`, `cupos`, `abordaje`, `descenso` y `costo` calculado por el MID. | 201 con `Reserva` confirmada. Repetición idéntica: 200 con la reserva existente. Mismo ID y datos distintos: 409. |
-| `GET /reservas/operaciones/{idOperacion}` | UUID de la operación. | 200 con `Reserva`, 404 si la operación aún no existe. |
-| `POST /reservas/{id}/cancelaciones` | `id` y `{idOperacion, penalizacion}`. | 200 con `Reserva`. Repetición idéntica: 200 sin otra escritura. El CRUD guarda estado y penalización atómicamente. |
+| `POST /reservas/confirmadas` | UUID `idOperacion`, `ruta_id`, `pasajero_id`, `conductor_id`, `cupos`, `abordaje`, `descenso` y `costo` calculado por el MID. | 201 con `Reserva` confirmada. Repetición idéntica: 200 con la reserva actual. Reutilización del UUID con otro tipo de operación o datos distintos: 409 `conflicto_idempotencia`. |
+| `GET /reservas/operaciones/{idOperacion}` | UUID de la operación. | 200 con el estado actual de `Reserva` asociada a una creación confirmada persistida, aunque luego esté cancelada o completada. 404 si no se encuentra la operación. Es una lectura sin efectos. |
+| `POST /reservas/{id}/cancelaciones` | `id` y `{idOperacion, penalizacion}`. | 200 con `Reserva`. Repetición idéntica: 200 sin otra escritura. El CRUD guarda estado y penalización atómicamente. Una reserva ya cancelada con un UUID nuevo devuelve 409. |
 
 - **Activas.** `pendiente` y `confirmada`. El MID consulta antes de descontar con `GET /reservas?usuarioId={id}&rutaId={id}&estado=activa&page=1&limit=1`. `activa` solo es un filtro. PostgreSQL garantiza, incluso bajo concurrencia, máximo una activa por pasajero y ruta.
 - **Confirmación y recuperación.** El MID genera el UUID antes de descontar y lo reutiliza. El CRUD garantiza la unicidad y conserva el ID durante la vida de la reserva. Ante timeout, el MID consulta el resultado o reintenta con el mismo ID. Un 404 aislado no acredita un rechazo definitivo. `POST /reservas` sigue creando pendientes y el PATCH mantiene pendiente → confirmada.
-- **Compensación.** Tras rechazo definitivo de la escritura, el MID solicita devolver una sola vez los cupos efectivamente descontados. Ante resultado ambiguo, recupera o reintenta antes de compensar. Si no puede determinar el resultado, conserva la operación para conciliación y devuelve 503 con identificador de seguimiento.
+- **Comparación de reintentos.** El CRUD compara UUID, tipo de operación y datos de negocio originales validados, independientemente del orden de las propiedades JSON y del estado actual de la reserva. En confirmación compara `ruta_id`, `pasajero_id`, `conductor_id`, `cupos`, `abordaje`, `descenso` y `costo`. En cancelación compara el ID de reserva y `penalizacion`. Compara los importes a dos decimales. Una repetición idéntica no escribe de nuevo y devuelve 200; un UUID reutilizado para otro tipo de operación o datos distintos devuelve 409 con `codigo: "conflicto_idempotencia"`.
+- **Compensación.** Tras rechazo definitivo de la escritura, el MID solicita devolver una sola vez los cupos efectivamente descontados. Ante resultado ambiguo, recupera o reintenta antes de compensar. Mientras el resultado siga ambiguo, el MID no devuelve cupos. Si sigue sin poder determinarlo, conserva el seguimiento con el UUID original y responde 503 con `{codigo: "operacion_pendiente_conciliacion", mensaje, detalle: {idOperacion}}`.
 - **Penalización y cancelación.** El MID calcula 50 % de `costo` si faltan menos de 60 minutos para la salida, y cero a los 60 minutos o más. Los importes usan COP, dos decimales y redondeo decimal `HALF_UP` al centavo. El CRUD persiste el resultado junto con `cancelada`. El MID libera cupos una sola vez y conserva el progreso para recuperar fallos parciales. El PATCH público no permite eludir la cancelación interna.
 - **Participantes.** Nicolás confirmó que nunca se ha creado una reserva. Toda alta v0.2 requiere `conductor_id` desde el inicio. El MID toma el conductor de Rutas y el CRUD lo persiste. Una reasignación antes de completar exige notificación y actualización mediante el flujo a coordinar. Las lecturas no actualizan el conductor. Solo se completa con conductor efectivo identificado y, al completar, los participantes quedan inmutables. B comprueba los IDs persistidos y el estado `completada` para calificar.
 - **Errores internos.** Cuerpo `{codigo, mensaje, detalle?}`. 400 entrada inválida, 404 recurso u operación ausente, 409 duplicado, transición inválida o conflicto de idempotencia, y 503 dependencia indisponible o resultado pendiente de conciliación. El error de conciliación incluye un identificador de seguimiento.
@@ -100,11 +101,11 @@ Los tres endpoints internos pasan por el gateway y quedan restringidos al client
 | Penalización | Umbral, COP y HALF_UP, escritura atómica y recuperación. DG10, DG13 y DB13–DB16. | Aceptado. Implementación pendiente. |
 | Activas | Filtro especial, estados y unicidad concurrente. DG11, DG13, DB05 y DB19. | Aceptado. Implementación pendiente. |
 | Participantes | Conductor obligatorio desde la creación, reasignación notificada e inmutabilidad al completar. DG13, DB02, DB09 y N18. | Aceptado internamente. Falta incorporar el campo al esquema, modelo y OpenAPI, y coordinar las notificaciones con A. |
-| Errores | Formato interno y catálogo por tipo de fallo. DG14, DG16, N20 y DB20. | Aceptado a nivel de categorías. Detalles de interoperabilidad pendientes. |
+| Errores | Formato interno y catálogo por tipo de fallo. DG14, DG16, N20 y DB20. | Aceptado, incluidos `conflicto_idempotencia`, `cancelacion_requiere_mid` y el cuerpo de conciliación. Implementación pendiente. |
 
 La aceptación de Daniel Gómez y Daniel Barrera fue comunicada por Nicolás. La revisión formal del PR se verifica por separado.
 
-**Decisiones abiertas.** Falta precisar el código de negocio y la ubicación del identificador en el 503 de conciliación, cómo compara el CRUD los datos de un reintento, cómo presenta el GET de operación el resultado después de cambios de estado, y qué cancelaciones públicas puede permitir el PATCH sin eludir el flujo interno. N18 debe acordar scopes, routing, conectividad, idempotencia de cupos y notificación de reasignaciones con A.
+**Acuerdo interno completo.** Nicolás comunicó la aceptación de ambos Daniel sobre el 503, la comparación de reintentos, la consulta del estado actual y el comportamiento del PATCH público. N18 mantiene scopes, routing, conectividad, idempotencia de cupos y notificación de reasignaciones con A.
 
 ### Errores respaldados y diferencias con los OpenAPI
 
@@ -113,7 +114,7 @@ La aceptación de Daniel Gómez y Daniel Barrera fue comunicada por Nicolás. La
 | CRUD listado | 400 filtros o paginación inválidos, 500 error de consulta, 503 servicio no disponible. El borrador incluye 401 y 403 para autenticación/autorización del gateway o protección interna. |
 | CRUD detalle | 404 reserva inexistente. |
 | CRUD creación pendiente | 400 entrada inválida. El borrador añade 409 por conflicto, mientras §6.1 enumera 201 y 400. |
-| CRUD cambio de estado | 400 entrada inválida, 404 reserva inexistente, 409 transición inválida. |
+| CRUD cambio de estado | 400 entrada inválida, 404 reserva inexistente, 409 transición inválida, incluido `cancelacion_requiere_mid` al solicitar `cancelada` por PATCH en v0.2. |
 | CRUD eliminación | 404 reserva inexistente, 409 reserva que no está pendiente. |
 | MID reserva | 400 entrada inválida, 403 `usuario_bloqueado`, 404 ruta o recurso inexistente, 409 `ruta_cerrada`, `sin_cupos` o reserva activa duplicada, 503 dependencia indisponible. |
 | MID cancelación | 404 reserva inexistente, 409 cancelada o completada, 503 dependencia indisponible. |
@@ -121,7 +122,7 @@ La aceptación de Daniel Gómez y Daniel Barrera fue comunicada por Nicolás. La
 
 El cuerpo común de error es `{codigo, mensaje, detalle}`. Los borradores dejan `detalle` opcional. El cliente genérico espera ese objeto para preservar el error de negocio. En el gateway, 401 corresponde a autenticación y 403 a scope insuficiente. En el servicio, la cabecera interna ausente produce 401 y la incorrecta 403. El cliente trata respuestas incompatibles de dependencias como 502 controlado en los clientes específicos que ya validan respuestas.
 
-Los borradores y el modelo vigente carecen de `conductor_id`. El PATCH documentado recibe solo `estado`. Los borradores no definen las tres rutas internas ni el filtro especial activa. En el CRUD actual únicamente está implementado el listado protegido, sin `conductor_id`. Los endpoints de negocio del MID siguen pendientes.
+Los borradores y el modelo vigente carecen de `conductor_id`. El PATCH del borrador y §6.1 todavía describen transiciones a `cancelada`; v0.2 las reserva al flujo MID y asigna al PATCH el 409 `cancelacion_requiere_mid`. Los borradores no definen las tres rutas internas ni el filtro especial activa. En el CRUD actual únicamente está implementado el listado protegido, sin `conductor_id`. Los endpoints de negocio del MID siguen pendientes.
 
 [OpenAPI CRUD](contracts/reservas-crud.yaml) · [OpenAPI MID](contracts/reservas-mid.yaml) · [Requisitos del clúster, §6](docs/REQUIREMENTS.md#6-grupo-reservas) · [Acuerdos históricos, PR #71](https://github.com/Subete-UD/reservas-subete/pull/71) · [N19](https://github.com/Subete-UD/reservas-subete/issues/20)
 
