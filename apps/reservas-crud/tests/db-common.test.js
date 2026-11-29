@@ -118,6 +118,22 @@ describe("Configuración compartida de reservas-crud", () => {
     expect(configuracion.database).toBe("otra_test");
   });
 
+  test("el CLI exige TLS para Azure y valida el host efectivo del perfil", () => {
+    entornoBase({
+      DB_HOST: "subete-reservas-pg.postgres.database.azure.com",
+      DATABASE_URL_TEST: "postgresql://postgres/reservas_test"
+    });
+
+    expect(() => db.seleccionarConfiguracion(process.env, "production")).toThrow(
+      "DB_SSL=true es obligatorio para Azure"
+    );
+    expect(db.seleccionarConfiguracion(process.env, "test").dialectOptions).toBeUndefined();
+
+    process.env.DB_SSL = "true";
+    expect(db.seleccionarConfiguracion(process.env, "production").dialectOptions.ssl)
+      .toEqual({ require: true, rejectUnauthorized: true });
+  });
+
   test("test usa DB_NAME_TEST cuando no hay DATABASE_URL_TEST", () => {
     entornoBase({ DATABASE_URL: "postgresql://usuario:clave@postgres:5432/reservas" });
 

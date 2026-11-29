@@ -1,5 +1,17 @@
 # Progreso de reservas-subete
 
+## Preparación de PostgreSQL administrado (N23)
+
+La rama de [N23](https://github.com/Subete-UD/reservas-subete/issues/24) prepara la conexión del CRUD a Azure con las variables existentes y TLS obligatorio para el FQDN de Azure PostgreSQL. La imagen final incorpora las migraciones existentes y su CLI para una ejecución puntual. El MID conserva el acceso HTTP mediante el gateway.
+
+Pasaron la compilación de ambos workspaces, 273 pruebas de Jest y la validación de Docker Compose. En Docker, con PostgreSQL 16.11 desechable y TLS, la verificación del esquema falló antes de migrar y pasó después. Repetir la migración dejó el esquema al día. El driver rechazó una CA no confiable y un hostname incorrecto. El CRUD respondió 200 en `/health` y en el listado con cabecera válida, y 401 para el listado sin cabecera.
+
+Quedan por confirmar en Azure la base lógica, los usuarios y sus permisos, las referencias a secretos y la salida autorizada desde Container Apps. La prueba local no valida la conectividad de Azure ni su cadena de certificados. El issue permanece abierto.
+
+La inclusión del CLI en la imagen final conserva las versiones e integridades del lockfile. `npm audit --omit=dev` salió con código 1 y reportó siete entradas moderadas, incluidas las dos de Sequelize/uuid y cinco del árbol del CLI. Queda pendiente evaluar esos avisos antes del despliegue.
+
+La auditoría repetida confirmó tres avisos subyacentes. En la API, Sequelize 6.37.8 incorpora uuid 8.3.2. En el CLI 6.6.5, js-beautify y editorconfig propagan avisos de glob 10.5.0 y minimatch 9.0.9. El arranque HTTP carece de llamadas al CLI. Las migraciones recorren archivos incluidos en la imagen, con rutas controladas por el repositorio. Esa separación limita la exposición esperada y deja los paquetes instalados. No se aplicaron cambios de versión. Se debe decidir si se acepta el riesgo para la demostración o se separa el artefacto de migración del de la API. [Aviso de uuid](https://github.com/advisories/GHSA-w5hq-g745-h8pq) · [Aviso de glob](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4) · [Aviso de minimatch](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+
 ## Línea base
 
 La inspección anterior identificó `main` alineada con la referencia local `origin/main`, con el árbol limpio y el último commit `eac501e` (`docs: define OpenAPI contracts for reservations`). Al iniciar la documentación de contexto, Git mostraba `docs/REQUIREMENTS.md` y `docs/GENERAL_REQUIREMENTS.md` como archivos locales sin seguimiento.
