@@ -62,7 +62,7 @@ La raíz agrupa los workspaces, el lockfile, Docker Compose y el ejemplo de conf
 | `PATCH /reservas/{id}/estado` | `id` y `{estado}` | 200, `Reserva` actualizada | `reservas:escribir` |
 | `DELETE /reservas/{id}` | `id` de reserva pendiente | 204, sin cuerpo | `reservas:escribir` |
 
-`pagination` contiene `page`, `limit`, `total` y `totalPages`. `Reserva` contiene `id`, `ruta_id`, `pasajero_id`, `conductor_id`, `cupos`, `abordaje`, `descenso`, `costo`, `estado`, `penalizacion`, `creado_en` y `actualizado_en`. Los estados son `pendiente`, `confirmada`, `cancelada` y `completada`. Las transiciones oficiales son pendiente → confirmada o cancelada y confirmada → completada o cancelada. Las demás devuelven 409.
+`pagination` contiene `page`, `limit`, `total` y `totalPages`. `Reserva` contiene `id`, `ruta_id`, `pasajero_id`, `conductor_id`, `cupos`, `abordaje`, `descenso`, `costo`, `estado`, `penalizacion`, `creado_en` y `actualizado_en`. `conductor_id` es un `string` obligatorio y no nulo desde la creación de toda reserva, pendiente o confirmada. Los estados son `pendiente`, `confirmada`, `cancelada` y `completada`. Las transiciones oficiales son pendiente → confirmada o cancelada y confirmada → completada o cancelada. Las demás devuelven 409.
 
 ### MID
 
@@ -88,8 +88,7 @@ Los tres endpoints internos pasan por el gateway y quedan restringidos al client
 - **Confirmación y recuperación.** El MID genera el UUID antes de descontar y lo reutiliza. El CRUD garantiza la unicidad y conserva el ID durante la vida de la reserva. Ante timeout, el MID consulta el resultado o reintenta con el mismo ID. Un 404 aislado no acredita un rechazo definitivo. `POST /reservas` sigue creando pendientes y el PATCH mantiene pendiente → confirmada.
 - **Compensación.** Tras rechazo definitivo de la escritura, el MID solicita devolver una sola vez los cupos efectivamente descontados. Ante resultado ambiguo, recupera o reintenta antes de compensar. Si no puede determinar el resultado, conserva la operación para conciliación y devuelve 503 con identificador de seguimiento.
 - **Penalización y cancelación.** El MID calcula 50 % de `costo` si faltan menos de 60 minutos para la salida, y cero a los 60 minutos o más. Los importes usan COP, dos decimales y redondeo decimal `HALF_UP` al centavo. El CRUD persiste el resultado junto con `cancelada`. El MID libera cupos una sola vez y conserva el progreso para recuperar fallos parciales. El PATCH público no permite eludir la cancelación interna.
-- **Participantes.** El MID toma el conductor de Rutas y el CRUD lo persiste. Una reasignación antes de completar exige notificación y actualización mediante el flujo a coordinar. Las lecturas no actualizan el conductor. Solo se completa con conductor efectivo identificado y, al completar, los participantes quedan inmutables. B comprueba los IDs persistidos y el estado `completada` para calificar.
-- **Datos antiguos.** El conductor se completa solo con evidencia fiable. Queda excluido inferir IDs o copiar automáticamente el conductor actual de la ruta. Sin conductor, la reserva no es apta para calificaciones ni puede pasar a `completada`.
+- **Participantes.** Nicolás confirmó que nunca se ha creado una reserva. Toda alta v0.2 requiere `conductor_id` desde el inicio. El MID toma el conductor de Rutas y el CRUD lo persiste. Una reasignación antes de completar exige notificación y actualización mediante el flujo a coordinar. Las lecturas no actualizan el conductor. Solo se completa con conductor efectivo identificado y, al completar, los participantes quedan inmutables. B comprueba los IDs persistidos y el estado `completada` para calificar.
 - **Errores internos.** Cuerpo `{codigo, mensaje, detalle?}`. 400 entrada inválida, 404 recurso u operación ausente, 409 duplicado, transición inválida o conflicto de idempotencia, y 503 dependencia indisponible o resultado pendiente de conciliación. El error de conciliación incluye un identificador de seguimiento.
 
 ### Matriz de N19
@@ -100,12 +99,12 @@ Los tres endpoints internos pasan por el gateway y quedan restringidos al client
 | Confirmación y compensación | Alta separada, UUID, consulta de resultado y devolución condicionada. DG13, DB09, DB10 y DB16. | Aceptado. Implementación pendiente. |
 | Penalización | Umbral, COP y HALF_UP, escritura atómica y recuperación. DG10, DG13 y DB13–DB16. | Aceptado. Implementación pendiente. |
 | Activas | Filtro especial, estados y unicidad concurrente. DG11, DG13, DB05 y DB19. | Aceptado. Implementación pendiente. |
-| Participantes | Origen, persistencia, reasignación, datos antiguos e inmutabilidad. DG13, DB02, DB09 y N18. | Aceptado internamente. Falta representación de respuestas antiguas y coordinación con A. |
+| Participantes | Conductor obligatorio desde la creación, reasignación notificada e inmutabilidad al completar. DG13, DB02, DB09 y N18. | Aceptado internamente. Falta incorporar el campo al esquema, modelo y OpenAPI, y coordinar las notificaciones con A. |
 | Errores | Formato interno y catálogo por tipo de fallo. DG14, DG16, N20 y DB20. | Aceptado a nivel de categorías. Detalles de interoperabilidad pendientes. |
 
 La aceptación de Daniel Gómez y Daniel Barrera fue comunicada por Nicolás. La revisión formal del PR se verifica por separado.
 
-**Decisiones abiertas.** En v0.2, `Reserva.conductor_id` tiene tipo string. Falta acordar cómo responde el CRUD al listar o consultar una reserva antigua sin valor fiable. Queda sin elegir entre omisión, valor nulo o error. También falta precisar el código de negocio y la ubicación del identificador en el 503 de conciliación, cómo compara el CRUD los datos de un reintento, cómo presenta el GET de operación el resultado después de cambios de estado, y qué cancelaciones públicas puede permitir el PATCH sin eludir el flujo interno. N18 debe acordar scopes, routing, conectividad, idempotencia de cupos y notificación de reasignaciones con A.
+**Decisiones abiertas.** Falta precisar el código de negocio y la ubicación del identificador en el 503 de conciliación, cómo compara el CRUD los datos de un reintento, cómo presenta el GET de operación el resultado después de cambios de estado, y qué cancelaciones públicas puede permitir el PATCH sin eludir el flujo interno. N18 debe acordar scopes, routing, conectividad, idempotencia de cupos y notificación de reasignaciones con A.
 
 ### Errores respaldados y diferencias con los OpenAPI
 
