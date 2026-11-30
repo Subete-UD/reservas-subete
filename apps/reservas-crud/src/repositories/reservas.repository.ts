@@ -40,3 +40,7 @@ export async function consultarReservas(consulta: ListarReservasQueryInput): Pro
 
   return { rows, total: count };
 }
+
+export async function consultarReservaPorId(id: string): Promise<FilaReserva | null> {
+  return Reserva.findByPk(id);
+}
