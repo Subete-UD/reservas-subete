@@ -315,6 +315,7 @@ components:
         costo:
           type: number
           format: double
+          description: Costo confirmado de los cupos reservados en pesos colombianos (COP), con dos decimales.
           example: 4000
         estado:
           type: string
@@ -342,7 +343,9 @@ components:
         - metodoDistancia
       properties:
         precioTotalRuta:
-          type: number
+          type: integer
+          format: int64
+          description: Precio total de la ruta en pesos colombianos (COP).
           example: 12000
         distanciaTramo:
           type: number
@@ -360,7 +363,7 @@ components:
           example: 1
         costoCalculado:
           type: number
-          description: Resultado de precioTotalRuta * (distanciaTramo / distanciaTotal) / cuposTotales * cuposReservados, redondeado a dos decimales. Vale 0 si el trazado no tiene longitud.
+          description: Resultado de precioTotalRuta * (distanciaTramo / distanciaTotal) / cuposTotales * cuposReservados, en pesos colombianos (COP) y redondeado al centavo con HALF_UP decimal. El cálculo interno usa distancias en metros para evitar errores binarios. Vale 0 si el trazado no tiene longitud.
           example: 2000
         metodoDistancia:
           type: string

@@ -4,6 +4,7 @@ import type { ActualizacionCupos, Ruta } from "../clients/rutas.client";
 import type { PuntajeReputacion } from "../clients/reputacion.client";
 import { ErrorNegocio } from "../errors/errores";
 import type { SolicitudReserva } from "../validators/reserva.validators";
+import { calcularCostoReserva } from "./costo-reserva";
 import { distanciaTrazadoMetros, metrosAKilometros } from "./distancia-tramo";
 
 export type EstadoReserva = "pendiente" | "confirmada" | "cancelada" | "completada";
@@ -140,12 +141,16 @@ async function obtenerRutaDisponible(
 
 function calcularDesglose(ruta: Ruta, cupos: number): DesgloseCosto {
   const distanciaTotalMetros = distanciaTrazadoMetros(ruta.trazado.coordinates);
+  const distanciaTramoMetros = distanciaTotalMetros;
   const distanciaTotal = metrosAKilometros(distanciaTotalMetros);
-  const distanciaTramo = distanciaTotal;
-  const costoCalculado =
-    distanciaTotalMetros > 0
-      ? redondearMonto((ruta.precioTotal * cupos) / ruta.cuposTotales)
-      : 0;
+  const distanciaTramo = metrosAKilometros(distanciaTramoMetros);
+  const costoCalculado = calcularCostoReserva({
+    precioTotal: ruta.precioTotal,
+    distanciaTramoMetros,
+    distanciaTotalMetros,
+    cuposTotales: ruta.cuposTotales,
+    cupos
+  });
 
   return {
     precioTotalRuta: ruta.precioTotal,
