@@ -69,6 +69,7 @@ describe("validadores CRUD reservas", () => {
   const bodyValido = {
     ruta_id: "ruta-0001",
     pasajero_id: "usr-12",
+    conductor_id: "usr-34",
     cupos: 1,
     abordaje: "Universidad",
     descenso: "Chapinero",

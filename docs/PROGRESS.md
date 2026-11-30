@@ -164,6 +164,18 @@ OpenAPI declara las restricciones de los validadores. Pasaron compilación, 237 
 ### Seguimiento de revisión DG05
 
 OpenAPI declara los errores del listado. Falta verificar el listado autenticado con PostgreSQL desechable. Pasaron compilación, 253 pruebas locales y validación OpenAPI.
+## DG07 - POST /reservas
+
+- Rama `feature/DG07-post-reservas` creada desde `main` actualizada.
+- El POST valida `ruta_id`, `pasajero_id`, `conductor_id`, cupos, ubicaciones y costo. Genera el identificador, fuerza el estado `pendiente` y devuelve 201 con la reserva persistida.
+- Se añadió el conflicto 409 `reserva_activa_duplicada` respaldado por un índice único parcial para reservas `pendiente` y `confirmada`.
+- Se incorporó la migración de `conductor_id`. Si una base existente contiene reservas, la migración se detiene para exigir una asignación real de conductores antes de volver obligatorio el campo.
+- Se actualizaron el modelo, el contrato CRUD, la serialización y las pruebas. `npm test --workspace=apps/reservas-crud -- --runInBand` aprobó 124 pruebas. La consulta contra PostgreSQL real no se ejecutó.
+
+### Seguimiento de revisión DG07
+
+La respuesta de `GET /reservas/{id}` también debe incluir `conductor_id` cuando se integre el cambio correspondiente al PR de DG06.
+
 ## N23 y N24 — Infraestructura y entrega privada de Reservas
 
 | Evidencia | Resultado |

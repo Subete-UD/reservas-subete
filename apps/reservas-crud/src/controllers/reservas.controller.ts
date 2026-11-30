@@ -1,12 +1,14 @@
+import { randomUUID } from "node:crypto";
 import type { RequestHandler, Response } from "express";
 import type { EstadoReserva } from "../models/estados";
-import { consultarReservas } from "../repositories/reservas.repository";
-import type { ListarReservasQueryInput } from "../validators/reserva.validators";
+import { consultarReservas, crearReserva } from "../repositories/reservas.repository";
+import type { CrearReservaInput, ListarReservasQueryInput } from "../validators/reserva.validators";
 
 export interface ReservaSerializada {
   id: string;
   ruta_id: string;
   pasajero_id: string;
+  conductor_id: string;
   cupos: number;
   abordaje: string;
   descenso: string;
@@ -32,6 +34,7 @@ export function serializarReserva(instancia: InstanciaReserva): ReservaSerializa
     id: plano.id as string,
     ruta_id: plano.ruta_id as string,
     pasajero_id: plano.pasajero_id as string,
+    conductor_id: plano.conductor_id as string,
     cupos: plano.cupos as number,
     abordaje: plano.abordaje as string,
     descenso: plano.descenso as string,
@@ -51,6 +54,14 @@ function consultaValidada(res: Response): ListarReservasQueryInput {
   return consulta as ListarReservasQueryInput;
 }
 
+function cuerpoValidado(res: Response): CrearReservaInput {
+  const cuerpo = res.locals.validated?.body;
+  if (cuerpo === undefined) {
+    throw new Error("El cuerpo validado no está disponible.");
+  }
+  return cuerpo as CrearReservaInput;
+}
+
 export const listarReservas: RequestHandler = async (_req, res, next) => {
   try {
     const consulta = consultaValidada(res);
@@ -66,6 +77,23 @@ export const listarReservas: RequestHandler = async (_req, res, next) => {
       }
     });
   } catch (error) {
+    next(error);
+  }
+};
+
+export const crearReservaPendiente: RequestHandler = async (_req, res, next) => {
+  try {
+    const reserva = await crearReserva({ id: randomUUID(), ...cuerpoValidado(res) });
+    res.status(201).json(serializarReserva(reserva));
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "23505") {
+      res.status(409).json({
+        codigo: "reserva_activa_duplicada",
+        mensaje: "Ya existe una reserva activa para el pasajero y la ruta.",
+        detalle: {}
+      });
+      return;
+    }
     next(error);
   }
 };

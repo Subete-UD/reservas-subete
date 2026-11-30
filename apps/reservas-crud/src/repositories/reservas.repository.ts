@@ -1,5 +1,5 @@
 import type { Order } from "sequelize";
-import { Reserva } from "../models/Reserva";
+import { Reserva, type ReservaCreationAttributes } from "../models/Reserva";
 import type { ListarReservasQueryInput } from "../validators/reserva.validators";
 
 type FilaReserva = InstanceType<typeof Reserva>;
@@ -39,4 +39,8 @@ export async function consultarReservas(consulta: ListarReservasQueryInput): Pro
   });
 
   return { rows, total: count };
+}
+
+export async function crearReserva(atributos: ReservaCreationAttributes): Promise<FilaReserva> {
+  return Reserva.create({ ...atributos, estado: "pendiente" });
 }
