@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { ActualizacionCupos, Ruta } from "../clients/rutas.client";
 import type { PuntajeReputacion } from "../clients/reputacion.client";
 import { ErrorNegocio } from "../errors/errores";
@@ -5,28 +6,31 @@ import type { SolicitudReserva } from "../validators/reserva.validators";
 
 export type EstadoReserva = "pendiente" | "confirmada" | "cancelada" | "completada";
 
-export interface Reserva {
-  id: string;
+export interface DatosCrearReserva {
   ruta_id: string;
   pasajero_id: string;
+  conductor_id: string;
   cupos: number;
   abordaje: string;
   descenso: string;
   costo: number;
+  idOperacion: string;
+}
+
+export interface Reserva extends DatosCrearReserva {
+  id: string;
   estado: EstadoReserva;
   penalizacion: number;
 }
 
-export type DatosCrearReserva = Pick<
-  Reserva,
-  "ruta_id" | "pasajero_id" | "cupos" | "abordaje" | "descenso" | "costo"
->;
+export type ReservaPublica = Omit<Reserva, "conductor_id" | "idOperacion">;
 
 export interface ClienteReservasCrud {
   listarActivas(filtros: { usuarioId: string; rutaId: string }): Promise<Reserva[]>;
   crearReserva(datos: DatosCrearReserva): Promise<Reserva>;
   buscarPorId(id: string): Promise<Reserva | undefined>;
-  cancelarReserva(id: string, penalizacion: number): Promise<Reserva>;
+  consultarOperacion(idOperacion: string): Promise<Reserva | undefined>;
+  cancelarReserva(id: string, penalizacion: number, idOperacion: string): Promise<Reserva>;
 }
 
 export interface ClienteRutasServicio {
@@ -58,7 +62,7 @@ export interface DesgloseCosto {
 
 export interface ReservaConfirmada {
   mensaje: string;
-  reserva: Reserva;
+  reserva: ReservaPublica;
   desgloseCosto: DesgloseCosto;
 }
 
@@ -78,6 +82,25 @@ export interface ServiciosReservas {
 
 function redondearMonto(valor: number): number {
   return Math.round(valor * 100) / 100;
+}
+
+function aReservaPublica(reserva: Reserva): ReservaPublica {
+  return {
+    id: reserva.id,
+    ruta_id: reserva.ruta_id,
+    pasajero_id: reserva.pasajero_id,
+    cupos: reserva.cupos,
+    abordaje: reserva.abordaje,
+    descenso: reserva.descenso,
+    costo: reserva.costo,
+    estado: reserva.estado,
+    penalizacion: reserva.penalizacion
+  };
+}
+
+function esOperacionPendiente(error: unknown): boolean {
+  return error instanceof ErrorNegocio &&
+    error.codigo === "operacion_pendiente_conciliacion";
 }
 
 function calcularDesglose(ruta: Ruta, cupos: number): DesgloseCosto {
@@ -130,6 +153,7 @@ export function crearServiciosReservas(
       throw new ErrorNegocio(409, "reserva_duplicada", "El pasajero ya tiene una reserva activa en la ruta.");
     }
 
+    const idOperacion = randomUUID();
     let cuposDescontados = 0;
     try {
       for (let indice = 0; indice < solicitud.cupos; indice += 1) {
@@ -141,18 +165,21 @@ export function crearServiciosReservas(
       const reserva = await dependencias.reservasCrud.crearReserva({
         ruta_id: solicitud.rutaId,
         pasajero_id: solicitud.pasajeroId,
+        conductor_id: ruta.conductorId,
         cupos: solicitud.cupos,
         abordaje: solicitud.abordaje,
         descenso: solicitud.descenso,
-        costo: desgloseCosto.costoCalculado
+        costo: desgloseCosto.costoCalculado,
+        idOperacion
       });
 
       return {
         mensaje: "Reserva confirmada correctamente.",
-        reserva,
+        reserva: aReservaPublica(reserva),
         desgloseCosto
       };
     } catch (error) {
+      if (esOperacionPendiente(error)) throw error;
       const devueltos = await devolverCupos(solicitud.rutaId, cuposDescontados);
       if (devueltos < cuposDescontados) {
         throw new ErrorNegocio(
@@ -180,7 +207,8 @@ export function crearServiciosReservas(
     const cancelacionTardia = minutosRestantes < minutosCancelacionTardia;
     const penalizacion = cancelacionTardia ? redondearMonto(reserva.costo * 0.5) : 0;
 
-    await dependencias.reservasCrud.cancelarReserva(id, penalizacion);
+    const idOperacion = reserva.idOperacion ?? randomUUID();
+    await dependencias.reservasCrud.cancelarReserva(id, penalizacion, idOperacion);
     const devueltos = await devolverCupos(reserva.ruta_id, reserva.cupos);
     if (devueltos < reserva.cupos) {
       throw new ErrorNegocio(

@@ -1,6 +1,11 @@
-import type { ActualizacionCupos, Ruta } from "../clients/rutas.client";
-import type { PuntajeReputacion } from "../clients/reputacion.client";
+import { crearAdaptadorReservasCrud } from "../clients/reservas-crud.adapter";
+import { createReservasCrudClient } from "../clients/reservas-crud.client";
 import { crearClienteReservasCrudSimulado } from "../clients/reservas-crud.simulado";
+import { createGatewayClientFromEnv } from "../clients/gateway.client";
+import type { ActualizacionCupos, Ruta } from "../clients/rutas.client";
+import { createRutasClient } from "../clients/rutas.client";
+import type { PuntajeReputacion } from "../clients/reputacion.client";
+import { createReputacionClient } from "../clients/reputacion.client";
 import { ErrorNegocio } from "../errors/errores";
 import {
   crearServiciosReservas,
@@ -85,6 +90,35 @@ export function crearServiciosReservasSimulados(
     rutas,
     reputacion,
     reservasCrud: crearClienteReservasCrudSimulado(),
+    ahora: opciones.ahora,
+    minutosCancelacionTardia: opciones.minutosCancelacionTardia
+  });
+}
+
+function gatewayConfigurado(env: NodeJS.ProcessEnv): boolean {
+  return Boolean(
+    env.GATEWAY_URL?.trim() &&
+    env.GATEWAY_CLIENT_ID?.trim() &&
+    env.GATEWAY_CLIENT_SECRET?.trim()
+  );
+}
+
+export function crearServiciosReservasDesdeEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  opciones: {
+    ahora?: () => Date;
+    minutosCancelacionTardia?: number;
+  } = {}
+): ServiciosReservas {
+  if (!gatewayConfigurado(env)) {
+    throw new Error("La configuración del gateway es obligatoria para preparar los servicios de reservas.");
+  }
+
+  const gateway = createGatewayClientFromEnv(env);
+  return crearServiciosReservas({
+    rutas: createRutasClient(gateway),
+    reputacion: createReputacionClient(gateway),
+    reservasCrud: crearAdaptadorReservasCrud(createReservasCrudClient(gateway)),
     ahora: opciones.ahora,
     minutosCancelacionTardia: opciones.minutosCancelacionTardia
   });
