@@ -203,6 +203,13 @@ La respuesta de `GET /reservas/{id}` también debe incluir `conductor_id` cuando
 - La migración verifica que no haya reservas antiguas sin `conductor_id` y crea el índice único parcial `reservas_activas_ruta_pasajero` para impedir más de una reserva `pendiente` o `confirmada` por pasajero y ruta, incluso bajo escrituras concurrentes.
 - Se añadieron pruebas de la migración y se conserva la respuesta 409 `reserva_activa_duplicada` del POST ante la violación de unicidad.
 
+## DG12 - Datos semilla
+
+- Rama `feature/DG12-seed-reservas` creada sobre DG11.
+- Se añadió una semilla de diez reservas en los estados `pendiente`, `confirmada`, `cancelada` y `completada`, usando las diez rutas y conductores compartidos por el equipo de Rutas.
+- Los pasajeros `usr-12` a `usr-21` son una suposición provisional porque todavía no se recibieron los inserts de perfiles. Debe confirmarse que esos perfiles existen y tienen rol de pasajero o ambos antes de ejecutar la migración.
+- La semilla tiene reversión limitada a sus diez identificadores y pruebas de cantidad, estados, IDs y montos.
+
 ## N23 y N24 — Infraestructura y entrega privada de Reservas
 
 | Evidencia | Resultado |
