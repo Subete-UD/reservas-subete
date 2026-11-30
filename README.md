@@ -190,7 +190,7 @@ Las suites usan Jest y Supertest para validadores, middleware, listado, modelo y
 
 [CI](.github/workflows/ci.yml) se dispara al abrir, actualizar, reabrir o marcar como listo un PR hacia `main`, y admite ejecución manual. Instala con `npm ci`, compila, prueba y valida OpenAPI. El segundo job construye las imágenes, ejecuta Compose, comprueba salud y protección HTTP, y retira el stack temporal. La protección de `main` exige ambos jobs y una aprobación. Consulta [Actions](https://github.com/Subete-UD/reservas-subete/actions) y la [metodología](docs/METHODOLOGY.md).
 
-[CD](.github/workflows/cd.yml) está integrado desde el [PR #77](https://github.com/Subete-UD/reservas-subete/pull/77). Solo despliega tras fusionar un PR a `main` cuando `RESERVAS_CD_ENABLED=true`. Usa el Environment `production`, OIDC y ACR, comparte el digest CRUD entre migración y revisión, verifica los digests de las revisiones y ejecuta el smoke privado. Un fallo de migración detiene el despliegue. En la revisión documental, las ejecuciones consultadas de CD figuraban omitidas. [Evidencia de infraestructura](docs/PROGRESS.md)
+[CD](.github/workflows/cd.yml) se activa por `push` a `main` cuando `RESERVAS_CD_ENABLED=true`. En el flujo protegido, los cambios llegan a `main` mediante PR. El checkout, las etiquetas de imagen y la evidencia usan el SHA del evento. El script aborta si ese SHA deja de ser la punta de `main`. El Environment `production` conserva su restricción a `main`. El pipeline usa OIDC y ACR, comparte el digest CRUD entre migración y revisión, verifica ambos digests y ejecuta el smoke privado. Una migración fallida detiene el despliegue. [Corrección del disparador y evidencia](docs/progress/25-n24-cd.md)
 
 ## 10. Integración con el clúster Súbete
 
