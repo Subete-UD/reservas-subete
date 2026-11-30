@@ -69,7 +69,7 @@ Los esquemas iniciales de Rutas y Reputación se basan en las secciones 4.1 y 5.
 
 - Acordar cómo exponer el origen del gateway y representar la cabecera interna definitiva. Los contratos declaran JWT Bearer para el acceso vía gateway. La comprobación de la cabecera y sus respuestas de seguridad se explican como comportamiento interno, a la espera de acordar cuáles se exponen a los consumidores.
 - Confirmar si `detalle` será obligatorio en el formato común de errores. Ambos contratos lo dejan opcional. El middleware lo incluye y el cliente del gateway lo exige para conservar el cuerpo de un error de negocio.
-- Acordar las operaciones y scopes del CRUD propio para persistir una reserva confirmada y para registrar la penalización junto con el cambio de estado. El borrador del CRUD crea reservas pendientes mediante POST y el PATCH documentado solo recibe el estado.
+- Implementar las operaciones CRUD–MID acordadas en la sección 3 del README y confirmar sus scopes en N18. El borrador del CRUD crea reservas pendientes mediante POST y el PATCH documentado solo recibe el estado.
 - Confirmar la representación geográfica de abordaje y descenso, el método de cálculo de distancia y la semántica para descontar o devolver varios cupos. La integración del endpoint de clima con los CRUD de Reservas y Rutas también sigue pendiente.
 
 ## Siguiente tarea de Nicolás Ortiz
@@ -187,8 +187,18 @@ El [issue #18](https://github.com/Subete-UD/reservas-subete/issues/18) queda abi
 La revalidación del 2026-11-26 mantuvo los resultados de auditoría. La evaluación registra por separado el hallazgo histórico de DG01 en el [PR #67](https://github.com/Subete-UD/reservas-subete/pull/67): el cambio revisado desactivaba la validación del servidor al habilitar TLS. El hallazgo corresponde a la configuración propuesta en ese PR y no al aviso de las dependencias.
 
 Al integrar DG01, main incorporó la validación del certificado con rejectUnauthorized: true. La evaluación de N17 conserva el alcance y los resultados de la fecha en que se realizó.
+## N19 — Contrato v0.2 de Reservas
+
+El README presenta las operaciones y el objeto Reserva aceptados por el Grupo C, la matriz de N19 y las diferencias con los OpenAPI vigentes. El alta confirmada separada, la unicidad de reservas activas, la cancelación atómica y la recuperación ante resultados ambiguos se registran como acuerdos de diseño.
+
+Nicolás comunicó la aceptación de ambos Daniel sobre filtro de activas, tres rutas internas, UUID e idempotencia, retención, recuperación, conciliación, COP con HALF_UP, cancelación atómica y reglas de participantes. El README conserva el contrato y distingue estas decisiones de la implementación actual.
+
+Nicolás confirmó que nunca se ha creado una reserva. El contrato requiere conductor_id como string obligatorio y no nulo desde toda alta, pendiente o confirmada. Aún falta incorporarlo al esquema, modelo, OpenAPI y pruebas. Nicolás comunicó la aceptación de ambos Daniel sobre el cuerpo del 503 de conciliación, la comparación idempotente de datos originales, la lectura del estado actual por UUID y la prohibición de cancelar por PATCH público. El contrato interno quedó acordado y su implementación sigue pendiente. N18 conserva scopes, routing, conectividad, idempotencia de cupos y notificaciones de reasignación con A. La aceptación comunicada no equivale a aprobación formal del PR #78.
+
+Compilación correcta, 273 pruebas aprobadas (121 CRUD y 152 MID), Redocly sin errores con dos advertencias conocidas de localhost, enlaces y anclas locales comprobados, y diff documental sin errores de espacios.
+
 ## N20 — Cliente tipado del CRUD de Reservas
 
 El MID incorpora cinco operaciones del CRUD a través del gateway: detalle, primera página de activas, persistencia confirmada, consulta de operación y cancelación interna. La validación exige un conductor en toda Reserva. Se conserva el UUID suministrado. El transporte distingue 201/200, conserva errores seguros y separa HTTP, fallo de red, timeout y respuesta incompatible. Las escrituras se envían una vez por invocación.
 
-Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas con un gateway HTTP simulado. La suite no acredita conectividad ni autorización en el clúster. La rama toma como referencia el contrato de N19 del PR #78 en 2b7d7a2. Quedan pendientes su fusión, los acuerdos de N18 y la disponibilidad de las operaciones v0.2 del CRUD.
+Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas con un gateway HTTP simulado. La suite no acredita conectividad ni autorización en el clúster. La rama toma como referencia el contrato de N19 del PR #78 en 2b7d7a2. N19 ya está integrado en main. Quedan pendientes los acuerdos de N18 y la disponibilidad de las operaciones v0.2 del CRUD.
