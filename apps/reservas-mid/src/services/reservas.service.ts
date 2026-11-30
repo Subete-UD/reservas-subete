@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { GatewayError } from "../clients/gateway.client";
 import type { ActualizacionCupos, Ruta } from "../clients/rutas.client";
 import type { PuntajeReputacion } from "../clients/reputacion.client";
 import { ErrorNegocio } from "../errors/errores";
@@ -103,6 +104,31 @@ function esOperacionPendiente(error: unknown): boolean {
     error.codigo === "operacion_pendiente_conciliacion";
 }
 
+async function obtenerRutaDisponible(
+  rutas: ClienteRutasServicio,
+  rutaId: string
+): Promise<Ruta> {
+  let ruta: Ruta;
+  try {
+    ruta = await rutas.obtenerRuta(rutaId);
+  } catch (error) {
+    if (error instanceof GatewayError && error.status === 404) {
+      throw new ErrorNegocio(
+        404,
+        "ruta_no_encontrada",
+        "No se encontró la ruta solicitada.",
+        { rutaId }
+      );
+    }
+    throw error;
+  }
+
+  if (ruta.estado !== "abierta") {
+    throw new ErrorNegocio(409, "ruta_cerrada", "La ruta no está abierta para reservas.");
+  }
+  return ruta;
+}
+
 function calcularDesglose(ruta: Ruta, cupos: number): DesgloseCosto {
   return {
     precioTotalRuta: ruta.precioTotal,
@@ -135,10 +161,7 @@ export function crearServiciosReservas(
   }
 
   async function reservarCupo(solicitud: SolicitudReserva): Promise<ReservaConfirmada> {
-    const ruta = await dependencias.rutas.obtenerRuta(solicitud.rutaId);
-    if (ruta.estado !== "abierta") {
-      throw new ErrorNegocio(409, "ruta_cerrada", "La ruta no está abierta para reservas.");
-    }
+    const ruta = await obtenerRutaDisponible(dependencias.rutas, solicitud.rutaId);
 
     const puntaje = await dependencias.reputacion.obtenerPuntaje(solicitud.pasajeroId);
     if (puntaje.insignia === "en_observacion") {
