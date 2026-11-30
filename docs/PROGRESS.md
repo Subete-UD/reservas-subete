@@ -223,3 +223,7 @@ El CRUD cuenta con suites automatizadas para listado, detalle, creación, transi
 
 Se añadió una suite reproducible que valida la definición de Compose, PostgreSQL 16, healthchecks, migraciones principales, `conductor_id` obligatorio y el formato común de errores. Es una simulación estática/contractual; la ejecución contra PostgreSQL y Docker reales queda pendiente de un runner con Docker disponible.
 
+## DG17 — Instalación, migraciones y semillas
+
+Se documentaron instalación reproducible, variables requeridas, ejecución y verificación de migraciones, requisito obligatorio de `conductor_id`, precauciones de semillas y comandos de pruebas. La documentación distingue la simulación local de una ejecución real con Docker/PostgreSQL.
+

@@ -21,3 +21,27 @@ API CRUD de reservas (Express + TypeScript + Sequelize). Valida la cabecera inte
 
 - `npm run build -w reservas-crud`
 - `npm test -w reservas-crud`
+
+## Instalación y base de datos
+
+Desde la raíz del monorepo:
+
+```sh
+npm ci
+docker compose up -d postgres
+docker compose exec reservas-crud npm run migrate:production
+docker compose exec reservas-crud npm run migrate:verify:production
+```
+
+El CRUD requiere `DATABASE_URL` o las variables `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`. Las rutas de negocio también requieren `GATEWAY_INTERNAL_SECRET`; `/health` permanece público.
+
+Las migraciones se ejecutan en orden por Sequelize. La migración de `conductor_id` es obligatoria y no permite agregar la columna sobre una base con reservas existentes sin una migración de datos explícita. Las semillas deben ejecutarse solo en una base de demostración y después de migrar el esquema; nunca se deben aplicar sobre datos operativos.
+
+Para verificar el contrato y las pruebas sin Docker:
+
+```sh
+npm run build
+npm test -w reservas-crud -- --runInBand
+```
+
+La suite `tests/dg15-simulacion.test.js` comprueba la definición de Compose, PostgreSQL 16, healthchecks, migraciones principales, `conductor_id` obligatorio y el formato común de errores. Esta simulación no sustituye una ejecución contra PostgreSQL real.
