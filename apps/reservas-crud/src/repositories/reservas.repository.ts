@@ -1,5 +1,5 @@
 import type { Order } from "sequelize";
-import { Reserva, type ReservaCreationAttributes } from "../models/Reserva";
+import { redondearMontoHalfUp, Reserva, type ReservaCreationAttributes } from "../models/Reserva";
 import type { EstadoReserva } from "../models/estados";
 import type { ListarReservasQueryInput } from "../validators/reserva.validators";
 
@@ -47,7 +47,12 @@ export async function consultarReservaPorId(id: string): Promise<FilaReserva | n
 }
 
 export async function crearReserva(atributos: ReservaCreationAttributes): Promise<FilaReserva> {
-  return Reserva.create({ ...atributos, estado: "pendiente" });
+  return Reserva.create({
+    ...atributos,
+    costo: Number(redondearMontoHalfUp(atributos.costo)),
+    ...(atributos.penalizacion === undefined ? {} : { penalizacion: Number(redondearMontoHalfUp(atributos.penalizacion)) }),
+    estado: "pendiente"
+  });
 }
 
 export async function actualizarEstadoReserva(id: string, estado: EstadoReserva): Promise<FilaReserva | null> {

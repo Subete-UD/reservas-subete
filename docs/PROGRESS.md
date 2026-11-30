@@ -191,6 +191,12 @@ La respuesta de `GET /reservas/{id}` también debe incluir `conductor_id` cuando
 - La eliminación usa una condición de estado en la operación `destroy` para evitar borrar una reserva que cambió de estado entre la lectura y la eliminación.
 - Se añadieron pruebas para 204, 404 y 409. La verificación completa queda pendiente de ejecutar.
 
+## DG10 - Persistencia monetaria
+
+- Rama `feature/DG10-montos` creada sobre DG09.
+- Se añadió redondeo decimal determinista `HALF_UP` a dos decimales antes de persistir `costo` y `penalizacion`, conservando `DECIMAL(10,2)` y la representación numérica de las respuestas.
+- Se probaron importes límite y valores con tercer decimal. La transacción de cancelación y la idempotencia por UUID quedan pendientes de N19 y DG13, porque esos endpoints todavía no forman parte del CRUD.
+
 ## N23 y N24 — Infraestructura y entrega privada de Reservas
 
 | Evidencia | Resultado |
