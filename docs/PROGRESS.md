@@ -197,6 +197,12 @@ La respuesta de `GET /reservas/{id}` también debe incluir `conductor_id` cuando
 - Se añadió redondeo decimal determinista `HALF_UP` a dos decimales antes de persistir `costo` y `penalizacion`, conservando `DECIMAL(10,2)` y la representación numérica de las respuestas.
 - Se probaron importes límite y valores con tercer decimal. La transacción de cancelación y la idempotencia por UUID quedan pendientes de N19 y DG13, porque esos endpoints todavía no forman parte del CRUD.
 
+## DG11 - Unicidad de reservas activas
+
+- Rama `feature/DG11-unicidad-activa` creada sobre DG10.
+- La migración verifica que no haya reservas antiguas sin `conductor_id` y crea el índice único parcial `reservas_activas_ruta_pasajero` para impedir más de una reserva `pendiente` o `confirmada` por pasajero y ruta, incluso bajo escrituras concurrentes.
+- Se añadieron pruebas de la migración y se conserva la respuesta 409 `reserva_activa_duplicada` del POST ante la violación de unicidad.
+
 ## N23 y N24 — Infraestructura y entrega privada de Reservas
 
 | Evidencia | Resultado |
