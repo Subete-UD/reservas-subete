@@ -1,0 +1,205 @@
+import type { ActualizacionCupos, Ruta } from "../clients/rutas.client";
+import type { PuntajeReputacion } from "../clients/reputacion.client";
+import { ErrorNegocio } from "../errors/errores";
+import type { SolicitudReserva } from "../validators/reserva.validators";
+
+export type EstadoReserva = "pendiente" | "confirmada" | "cancelada" | "completada";
+
+export interface Reserva {
+  id: string;
+  ruta_id: string;
+  pasajero_id: string;
+  cupos: number;
+  abordaje: string;
+  descenso: string;
+  costo: number;
+  estado: EstadoReserva;
+  penalizacion: number;
+}
+
+export type DatosCrearReserva = Pick<
+  Reserva,
+  "ruta_id" | "pasajero_id" | "cupos" | "abordaje" | "descenso" | "costo"
+>;
+
+export interface ClienteReservasCrud {
+  listarActivas(filtros: { usuarioId: string; rutaId: string }): Promise<Reserva[]>;
+  crearReserva(datos: DatosCrearReserva): Promise<Reserva>;
+  buscarPorId(id: string): Promise<Reserva | undefined>;
+  cancelarReserva(id: string, penalizacion: number): Promise<Reserva>;
+}
+
+export interface ClienteRutasServicio {
+  obtenerRuta(rutaId: string): Promise<Ruta>;
+  actualizarCupos(rutaId: string, delta: number): Promise<ActualizacionCupos>;
+}
+
+export interface ClienteReputacionServicio {
+  obtenerPuntaje(perfilId: string): Promise<PuntajeReputacion>;
+}
+
+export interface DependenciasServicioReservas {
+  rutas: ClienteRutasServicio;
+  reputacion: ClienteReputacionServicio;
+  reservasCrud: ClienteReservasCrud;
+  ahora?: () => Date;
+  minutosCancelacionTardia?: number;
+}
+
+export interface DesgloseCosto {
+  precioTotalRuta: number;
+  distanciaTramo: number;
+  distanciaTotal: number;
+  cuposTotales: number;
+  cuposReservados: number;
+  costoCalculado: number;
+  metodoDistancia: string;
+}
+
+export interface ReservaConfirmada {
+  mensaje: string;
+  reserva: Reserva;
+  desgloseCosto: DesgloseCosto;
+}
+
+export interface ResultadoCancelacion {
+  mensaje: string;
+  reservaId: string;
+  estado: "cancelada";
+  penalizacion: number;
+  cuposLiberados: number;
+  cancelacionTardia: boolean;
+}
+
+export interface ServiciosReservas {
+  reservarCupo(solicitud: SolicitudReserva): Promise<ReservaConfirmada>;
+  cancelarReserva(id: string): Promise<ResultadoCancelacion>;
+}
+
+function redondearMonto(valor: number): number {
+  return Math.round(valor * 100) / 100;
+}
+
+function calcularDesglose(ruta: Ruta, cupos: number): DesgloseCosto {
+  return {
+    precioTotalRuta: ruta.precioTotal,
+    distanciaTramo: 0,
+    distanciaTotal: 0,
+    cuposTotales: ruta.cuposTotales,
+    cuposReservados: cupos,
+    costoCalculado: 0,
+    metodoDistancia: "pendiente_acuerdo"
+  };
+}
+
+export function crearServiciosReservas(
+  dependencias: DependenciasServicioReservas
+): ServiciosReservas {
+  const ahora = dependencias.ahora ?? (() => new Date());
+  const minutosCancelacionTardia = dependencias.minutosCancelacionTardia ?? 60;
+
+  async function devolverCupos(rutaId: string, cantidad: number): Promise<number> {
+    let devueltos = 0;
+    for (let indice = 0; indice < cantidad; indice += 1) {
+      try {
+        await dependencias.rutas.actualizarCupos(rutaId, 1);
+        devueltos += 1;
+      } catch {
+        continue;
+      }
+    }
+    return devueltos;
+  }
+
+  async function reservarCupo(solicitud: SolicitudReserva): Promise<ReservaConfirmada> {
+    const ruta = await dependencias.rutas.obtenerRuta(solicitud.rutaId);
+    if (ruta.estado !== "abierta") {
+      throw new ErrorNegocio(409, "ruta_cerrada", "La ruta no está abierta para reservas.");
+    }
+
+    const puntaje = await dependencias.reputacion.obtenerPuntaje(solicitud.pasajeroId);
+    if (puntaje.insignia === "en_observacion") {
+      throw new ErrorNegocio(403, "usuario_bloqueado", "El pasajero no puede reservar cupos.");
+    }
+
+    const activas = await dependencias.reservasCrud.listarActivas({
+      usuarioId: solicitud.pasajeroId,
+      rutaId: solicitud.rutaId
+    });
+    if (activas.length > 0) {
+      throw new ErrorNegocio(409, "reserva_duplicada", "El pasajero ya tiene una reserva activa en la ruta.");
+    }
+
+    let cuposDescontados = 0;
+    try {
+      for (let indice = 0; indice < solicitud.cupos; indice += 1) {
+        await dependencias.rutas.actualizarCupos(solicitud.rutaId, -1);
+        cuposDescontados += 1;
+      }
+
+      const desgloseCosto = calcularDesglose(ruta, solicitud.cupos);
+      const reserva = await dependencias.reservasCrud.crearReserva({
+        ruta_id: solicitud.rutaId,
+        pasajero_id: solicitud.pasajeroId,
+        cupos: solicitud.cupos,
+        abordaje: solicitud.abordaje,
+        descenso: solicitud.descenso,
+        costo: desgloseCosto.costoCalculado
+      });
+
+      return {
+        mensaje: "Reserva confirmada correctamente.",
+        reserva,
+        desgloseCosto
+      };
+    } catch (error) {
+      const devueltos = await devolverCupos(solicitud.rutaId, cuposDescontados);
+      if (devueltos < cuposDescontados) {
+        throw new ErrorNegocio(
+          503,
+          "compensacion_fallida",
+          "No fue posible devolver todos los cupos descontados.",
+          { cuposNoDevueltos: cuposDescontados - devueltos }
+        );
+      }
+      throw error;
+    }
+  }
+
+  async function cancelarReserva(id: string): Promise<ResultadoCancelacion> {
+    const reserva = await dependencias.reservasCrud.buscarPorId(id);
+    if (!reserva) {
+      throw new ErrorNegocio(404, "reserva_no_encontrada", "No se encontró la reserva solicitada.");
+    }
+    if (reserva.estado === "cancelada" || reserva.estado === "completada") {
+      throw new ErrorNegocio(409, "estado_reserva_invalido", "La reserva no puede cancelarse.");
+    }
+
+    const ruta = await dependencias.rutas.obtenerRuta(reserva.ruta_id);
+    const minutosRestantes = (Date.parse(ruta.salida) - ahora().getTime()) / 60_000;
+    const cancelacionTardia = minutosRestantes < minutosCancelacionTardia;
+    const penalizacion = cancelacionTardia ? redondearMonto(reserva.costo * 0.5) : 0;
+
+    await dependencias.reservasCrud.cancelarReserva(id, penalizacion);
+    const devueltos = await devolverCupos(reserva.ruta_id, reserva.cupos);
+    if (devueltos < reserva.cupos) {
+      throw new ErrorNegocio(
+        503,
+        "compensacion_fallida",
+        "La reserva se canceló pero no fue posible devolver todos los cupos.",
+        { cuposNoDevueltos: reserva.cupos - devueltos }
+      );
+    }
+
+    return {
+      mensaje: "Reserva cancelada correctamente.",
+      reservaId: id,
+      estado: "cancelada",
+      penalizacion,
+      cuposLiberados: devueltos,
+      cancelacionTardia
+    };
+  }
+
+  return { reservarCupo, cancelarReserva };
+}
