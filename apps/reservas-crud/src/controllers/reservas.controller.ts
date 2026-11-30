@@ -1,12 +1,15 @@
+import { randomUUID } from "node:crypto";
 import type { RequestHandler, Response } from "express";
 import type { EstadoReserva } from "../models/estados";
-import { consultarReservas } from "../repositories/reservas.repository";
-import type { ListarReservasQueryInput } from "../validators/reserva.validators";
+import { transicionPermitida } from "../models/estados";
+import { actualizarEstadoReserva, consultarReservaPorId, consultarReservas, crearReserva } from "../repositories/reservas.repository";
+import type { ActualizarEstadoReservaInput, CrearReservaInput, ListarReservasQueryInput, ReservaIdParamInput } from "../validators/reserva.validators";
 
 export interface ReservaSerializada {
   id: string;
   ruta_id: string;
   pasajero_id: string;
+  conductor_id: string;
   cupos: number;
   abordaje: string;
   descenso: string;
@@ -32,6 +35,7 @@ export function serializarReserva(instancia: InstanciaReserva): ReservaSerializa
     id: plano.id as string,
     ruta_id: plano.ruta_id as string,
     pasajero_id: plano.pasajero_id as string,
+    conductor_id: plano.conductor_id as string,
     cupos: plano.cupos as number,
     abordaje: plano.abordaje as string,
     descenso: plano.descenso as string,
@@ -51,6 +55,26 @@ function consultaValidada(res: Response): ListarReservasQueryInput {
   return consulta as ListarReservasQueryInput;
 }
 
+function cuerpoValidado(res: Response): CrearReservaInput {
+  const cuerpo = res.locals.validated?.body;
+  if (cuerpo === undefined) {
+    throw new Error("El cuerpo validado no está disponible.");
+  }
+  return cuerpo as CrearReservaInput;
+}
+
+function estadoValidado(res: Response): ActualizarEstadoReservaInput {
+  const cuerpo = res.locals.validated?.body;
+  if (cuerpo === undefined) throw new Error("El cuerpo validado no está disponible.");
+  return cuerpo as ActualizarEstadoReservaInput;
+}
+
+function parametrosValidados(res: Response): ReservaIdParamInput {
+  const parametros = res.locals.validated?.params;
+  if (parametros === undefined) throw new Error("Los parámetros validados no están disponibles.");
+  return parametros as ReservaIdParamInput;
+}
+
 export const listarReservas: RequestHandler = async (_req, res, next) => {
   try {
     const consulta = consultaValidada(res);
@@ -65,6 +89,70 @@ export const listarReservas: RequestHandler = async (_req, res, next) => {
         totalPages: total === 0 ? 0 : Math.ceil(total / consulta.limit)
       }
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const crearReservaPendiente: RequestHandler = async (_req, res, next) => {
+  try {
+    const reserva = await crearReserva({ id: randomUUID(), ...cuerpoValidado(res) });
+    res.status(201).json(serializarReserva(reserva));
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "23505") {
+      res.status(409).json({
+        codigo: "reserva_activa_duplicada",
+        mensaje: "Ya existe una reserva activa para el pasajero y la ruta.",
+        detalle: {}
+      });
+      return;
+    }
+    next(error);
+  }
+};
+
+export const actualizarEstado: RequestHandler = async (_req, res, next) => {
+  try {
+    const { id } = parametrosValidados(res);
+    const { estado } = estadoValidado(res);
+    const actual = await consultarReservaPorId(id);
+
+    if (actual === null) {
+      res.status(404).json({ codigo: "recurso_no_encontrado", mensaje: "La reserva no existe.", detalle: {} });
+      return;
+    }
+    if (estado === "cancelada") {
+      res.status(409).json({ codigo: "cancelacion_requiere_mid", mensaje: "La cancelación debe tramitarse mediante el MID.", detalle: {} });
+      return;
+    }
+    const estadoActual = actual.get("estado") as EstadoReserva;
+    if (!transicionPermitida(estadoActual, estado)) {
+      res.status(409).json({ codigo: "transicion_estado_invalida", mensaje: "La transición de estado no está permitida.", detalle: {} });
+      return;
+    }
+
+    const actualizada = await actualizarEstadoReserva(id, estado);
+    res.status(200).json(serializarReserva(actualizada ?? actual));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const obtenerReservaPorId: RequestHandler = async (_req, res, next) => {
+  try {
+    const { id } = parametrosValidados(res);
+    const reserva = await consultarReservaPorId(id);
+
+    if (reserva === null) {
+      res.status(404).json({
+        codigo: "recurso_no_encontrado",
+        mensaje: "La reserva no existe.",
+        detalle: {}
+      });
+      return;
+    }
+
+    res.status(200).json(serializarReserva(reserva));
   } catch (error) {
     next(error);
   }
