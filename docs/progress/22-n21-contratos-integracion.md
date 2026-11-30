@@ -1,0 +1,46 @@
+# N21 · Compatibilidad de los clientes del clúster
+
+Las referencias son revisiones consultadas. A y B documentan sus APIs en esas ramas. No se encontró un acuerdo que fije esas revisiones como contrato definitivo del clúster. La verificación local usa un transporte simulado y un gateway HTTP de prueba. Sigue pendiente una petición real autorizada.
+
+| Fuente | Rama y archivos consultados |
+| --- | --- |
+| Grupo A | `main`, [OpenAPI CRUD](https://github.com/Subete-UD/trip-forge/blob/d8789d00d874f0e5ed781e1592aa7919a4ecac90/api/rutas-crud.openapi.yaml), [implementación de cupos](https://github.com/Subete-UD/trip-forge/blob/d8789d00d874f0e5ed781e1592aa7919a4ecac90/internal/rutas/cupos.go), [semilla](https://github.com/Subete-UD/trip-forge/blob/d8789d00d874f0e5ed781e1592aa7919a4ecac90/cmd/seed/semilla.go), [README](https://github.com/Subete-UD/trip-forge/blob/d8789d00d874f0e5ed781e1592aa7919a4ecac90/README.md). |
+| Grupo B | `develop`, [OpenAPI CRUD](https://github.com/Subete-UD/Subete-ServicePyC-TSNode/blob/4e48d2307b717ce44e89391515f6d09eca3f52ad/services/crud-api/docs/openapi/openapi.yaml), [OpenAPI MID](https://github.com/Subete-UD/Subete-ServicePyC-TSNode/blob/4e48d2307b717ce44e89391515f6d09eca3f52ad/services/mid-api/docs/openapi/openapi.yaml), [cálculo de puntaje](https://github.com/Subete-UD/Subete-ServicePyC-TSNode/blob/4e48d2307b717ce44e89391515f6d09eca3f52ad/services/mid-api/src/modules/puntaje/puntaje.service.ts), [semilla](https://github.com/Subete-UD/Subete-ServicePyC-TSNode/blob/4e48d2307b717ce44e89391515f6d09eca3f52ad/services/crud-api/src/db/migraciones/0003-datos-semilla.ts). |
+| Gateway | `main`, [generador](https://github.com/Subete-UD/Cluster-Subete-viajes-compartidos/blob/8706c96c035b8faf7188addc8e2f18d3dcecc45a/gateway/generar-config.js), [contrato cargado](https://github.com/Subete-UD/Cluster-Subete-viajes-compartidos/blob/8706c96c035b8faf7188addc8e2f18d3dcecc45a/contratos/perfiles.yaml), [registro de acuerdos](https://github.com/Subete-UD/Cluster-Subete-viajes-compartidos/blob/8706c96c035b8faf7188addc8e2f18d3dcecc45a/GATEWAY.md). |
+
+## Operaciones consumidas por Reservas
+
+| Operación y consumidor | Contrato del servicio | Compatibilidad y seguimiento |
+| --- | --- | --- |
+| A · `GET /rutas/{id}` · reserva y clima | ID de ruta. 200 con `Ruta` completa, incluidos `conductorId`, origen y destino Point, trazado LineString, salida UTC, disponibilidad y precio entero en pesos. GeoJSON usa longitud, latitud. A documenta 400, 401, 404 y 500. Scope de diseño `rutas:leer`. | Se conserva ISO con zona explícita y el orden de coordenadas. Se valida el precio entero. Reserva decide si la ruta está abierta. N18 debe confirmar path público, auth y cabecera interna. |
+| A · `PATCH /rutas/{id}/cupos` · reserva y devolución | JSON `{delta}`, entero de −6 a 6 excepto cero. 200 con `Ruta` completa. El ajuste y el estado se actualizan juntos. Descontar requiere ruta abierta y capacidad. Devolver acepta abierta o llena y no puede superar el total. A documenta 400, 401, 404, 409 y 500. Scope de diseño `rutas:escribir`. | El cliente envía un PATCH, valida `Ruta` completa y conserva el resultado público del adaptador. Propaga 409 `sin_cupos`, `cupos_excedidos` y `ruta_cerrada`. A informa `sin_cupos` también al descontar sobre ruta cerrada. La publicación del gateway y la idempotencia siguen en N18. DB02/DB16 deben coordinar el uso de ajustes múltiples y resultados ambiguos. |
+| B · `GET /perfiles/{id}/puntaje` · validación de pasajero | ID de perfil. 200 con `puntaje` de 0 a 5, `insignia`, `viajesCompletados`, `tasaCancelacion` de 0 a 1 y `totalCalificaciones`. B declara 400, 401, 403, 405, 404 `perfil_no_encontrado` y 503 por dependencias. Scope declarado `perfiles:leer`. | El esquema existente coincide. El cliente preserva la insignia y el MID aplica el bloqueo por `en_observacion`. N18 debe confirmar publicación, alcance y respuestas de gateway. |
+
+El generador del gateway define `/{nombre-del-contrato}{ruta}`, `POST /token` e inyección de `X-Gateway-Secret`. La revisión consultada solo contiene `contratos/perfiles.yaml`, con una línea de versión y sin `paths`. No aporta una configuración generable que publique las tres operaciones de esta matriz. A declara `X-Cluster-Secret` provisional si configura `GATEWAY_SECRET`. B documenta `X-Gateway-Secret`. Los paths públicos y scopes efectivos siguen sin comprobarse. Los clientes conservan sus paths actuales a través de `GATEWAY_URL` mientras se coordina la publicación. El único ajuste por llamada del cliente de cupos no agrega idempotencia ni cambia la orquestación o el simulador.
+
+El [cliente de Reservas en B](https://github.com/Subete-UD/Subete-ServicePyC-TSNode/blob/4e48d2307b717ce44e89391515f6d09eca3f52ad/services/mid-api/src/clients/reservas.client.ts) actualmente envía `pagina` y `porPagina`, y exige `{datos,total,pagina,porPagina}`. El contrato de C usa `page`, `limit` y `{data,pagination}`. Es un bloqueo para calcular reputación contra C, aunque el JSON público de puntaje coincida. B y C deben acordar el formato y cómo contar al conductor.
+
+## Semillas y fixtures propuestos para la demostración
+
+A calcula fechas futuras relativas a Bogotá y las guarda en UTC. Sus cupos ocupados iniciales son parte de la semilla, sin reservas de respaldo. B usa antigüedad relativa para ponderar calificaciones. Reservas nunca ha creado una reserva, según Nicolás. La guía exige [diez reservas semilla en distintos estados](../REQUIREMENTS.md), mientras B referencia catorce completadas. El POST actual genera el ID con `randomUUID()` y el contrato v0.2 exige `conductor_id` desde el alta. Los alias de B requieren un mapa a UUID reales de fixtures. B debe consumir el mapa o acordar otro mecanismo reproducible antes de sembrar. No hay una autorización para insertar ni para resolver la diferencia de conteos.
+
+| Alias de B | Pasajeros en el orden de los alias | Conductor | Fixture histórico propuesto |
+| --- | --- | --- | --- |
+| `res-0001`–`res-0005` | `usr-05`, `usr-08`, `usr-09`, `usr-10`, `usr-11` | `usr-01` | Reservas completadas para una ruta histórica de `usr-01`. |
+| `res-0006`–`res-0009` | `usr-06`, `usr-08`, `usr-09`, `usr-12` | `usr-03` | Reservas completadas para una ruta histórica de `usr-03`. |
+| `res-0010`–`res-0013` | `usr-05`, `usr-10`, `usr-11`, `usr-06` | `usr-02` | Reservas completadas para una ruta histórica de `usr-02`. |
+| `res-0014` | `usr-07` | `usr-04` | Una reserva completada para comprobar `nuevo`. |
+
+A asigna conductores pasajeros en B a `ruta-0005`, `ruta-0006`, `ruta-0007`, `ruta-0008`, `ruta-0010`, `ruta-0011` y `ruta-0012` (`usr-05/06/07/08/10/11/12`). A y B deben confirmar juntos si se cambian las asignaciones de los fixtures o los roles. No se propone cambiar roles silenciosamente. Para rutas históricas nuevas, A debe entregar IDs y conductor efectivo. C puede luego fijar los UUID de las reservas y persistir los participantes. B debe referenciar los UUID en sus calificaciones y verificar las dos direcciones donde haya valoración mutua.
+
+| Caso | Base propuesta y resultado esperado | Responsable propuesto |
+| --- | --- | --- |
+| Reputación por calificaciones | La semilla vincula 5/4/4/1 viajes de `usr-01/02/03/04` como conductores y solo 2 cada uno para `usr-05/06` como pasajeros. B exige al menos 5 completados para salir de `nuevo`. Si B contabiliza ambos roles, para alcanzar el mínimo faltan 1 para `usr-02`, 1 para `usr-03`, 3 para `usr-05` y 3 para `usr-06`. Con búsqueda solo por pasajero, los viajes como conductor ni siquiera cuentan, por lo que B debe definir el conteo antes de fijar los resultados. Estrellas y cancelaciones también afectan el resultado. | B define conteo y categorías. A entrega rutas históricas. DG12 arma los fixtures acordados. |
+| Bloqueo `en_observacion` | Ya se puede probar con una respuesta simulada de B. La demo real para `usr-06` requiere ≥5 completadas computables más un puntaje <3,5 o cancelación >30 %, según B. | B y DB04. |
+| Reserva futura, clima y concurrencia | `ruta-0001` / `usr-01` se documenta abierta con 3 cupos y salida relativa Bogotá. Probar con un pasajero válido y reloj anclado en mocks. Para último cupo, preparar una variante aislada con 1 disponible y dos pasajeros distintos. Esperar un 201 y un 409 de Reserva en integración real cuando todo esté conectado. | A entrega ventana y cupos reproducibles. C ejecuta N25 y DB19. |
+
+Mantener separados los fixtures históricos completados de las rutas futuras de la demo. Usar una fecha de referencia acordada y registrar UTC y Bogotá, origen, destino, trazado, total y disponibilidad. Validar los participantes efectivos y la unicidad de activas por pasajero y ruta antes de insertar. Evitar ejecutar la semilla de A sobre rutas con reservas activas.
+
+N21 acredita el contraste y la adaptación local de los clientes. N18 conserva los acuerdos sobre versiones, rutas, scopes, cabeceras, idempotencia, notificaciones y datos. N25 conserva la verificación real del clúster.
+
+Verificación local: compilación de ambos workspaces, 385 pruebas de Jest (138 CRUD y 247 MID), Redocly 2.82.0 (dos advertencias de localhost, cero errores) y `git diff --check`. No se consultó ningún servicio desplegado ni se alteraron datos.

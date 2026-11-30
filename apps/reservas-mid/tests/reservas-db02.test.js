@@ -327,7 +327,7 @@ describe("DB02 - fábrica según configuración del gateway", () => {
           pagination: { page: 1, limit: 1, total: 0, totalPages: 0 }
         });
       } else if (req.path === "/rutas/ruta-gateway/cupos") {
-        res.json({ cuposDisponibles: 5, estado: "abierta" });
+        res.json({ ...rutaGateway(), cuposDisponibles: 5, estado: "abierta" });
       } else if (req.path === "/reservas/confirmadas") {
         res.status(201).json({
           ...req.body,

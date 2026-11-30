@@ -16,7 +16,7 @@ const lugar = z.object({
 const estadoRuta = z.enum(["abierta", "llena", "cerrada"]);
 const cuposDisponibles = z.number().int().min(0).max(6);
 
-// Esquemas provisionales según la sección 4.1 de los requisitos del clúster.
+// Esquema contrastado con api/rutas-crud.openapi.yaml del Grupo A.
 const rutaSchema = z.object({
   id: resourceId,
   conductorId: resourceId,
@@ -29,18 +29,17 @@ const rutaSchema = z.object({
   salida: isoDateTimeWithOffset,
   cuposTotales: z.number().int().min(1).max(6),
   cuposDisponibles,
-  precioTotal: z.number().finite().nonnegative(),
+  precioTotal: z.number().int().nonnegative(),
   estado: estadoRuta
 }).refine((ruta) => ruta.cuposDisponibles <= ruta.cuposTotales, {
   path: ["cuposDisponibles"],
   error: "Los cupos disponibles superan los cupos totales."
 });
 
-const actualizacionCuposSchema = z.object({ cuposDisponibles, estado: estadoRuta });
-const deltaSchema = z.union([z.literal(-1), z.literal(1)]);
+const deltaSchema = z.number().int().min(-6).max(6).refine((delta) => delta !== 0);
 
 export type Ruta = z.infer<typeof rutaSchema>;
-export type ActualizacionCupos = z.infer<typeof actualizacionCuposSchema>;
+export type ActualizacionCupos = Pick<Ruta, "cuposDisponibles" | "estado">;
 
 export function createRutasClient(gateway: GatewayTransport) {
   return {
@@ -52,10 +51,10 @@ export function createRutasClient(gateway: GatewayTransport) {
 
     async actualizarCupos(rutaId: string, delta: number): Promise<ActualizacionCupos> {
       const id = encodeURIComponent(resourceId.parse(rutaId));
-      // El clúster aún debe acordar los deltas para operaciones de varios cupos.
       const data = { delta: deltaSchema.parse(delta) };
       const response = await gateway.request({ method: "PATCH", path: `/rutas/${id}/cupos`, data });
-      return parseGatewayResponse(actualizacionCuposSchema, response);
+      const { cuposDisponibles, estado } = parseGatewayResponse(rutaSchema, response);
+      return { cuposDisponibles, estado };
     }
   };
 }

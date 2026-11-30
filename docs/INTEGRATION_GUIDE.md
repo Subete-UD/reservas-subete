@@ -100,11 +100,11 @@ export function solicitarDetalleCrudo(rutaId: string) {
 | Método | Parámetros y resultado |
 | --- | --- |
 | `obtenerRuta(rutaId: string): Promise<Ruta>` | `GET /rutas/{id}`. `Ruta` contiene `id`, `conductorId` y `salida` como cadenas, `origen` y `destino` con `nombre` y un GeoJSON `Point` en `punto`, `trazado` como GeoJSON `LineString`, `cuposTotales`, `cuposDisponibles` y `precioTotal` numéricos, y `estado` igual a `abierta`, `llena` o `cerrada`. |
-| `actualizarCupos(rutaId: string, delta: number): Promise<ActualizacionCupos>` | `PATCH /rutas/{id}/cupos` con cuerpo `{ delta }`. Solo admite `-1` y `1`. La respuesta validada expone `cuposDisponibles: number` y `estado` con los mismos valores que `Ruta`. |
+| `actualizarCupos(rutaId: string, delta: number): Promise<ActualizacionCupos>` | `PATCH /rutas/{id}/cupos` con cuerpo `{ delta }`. Admite enteros entre `-6` y `6` excepto cero. Valida la ruta completa y devuelve `cuposDisponibles` y `estado` al consumidor. |
 
 Los dos métodos validan y codifican el identificador. La geometría usa pares `[longitud, latitud]` y el trazado requiere al menos dos coordenadas. `salida` conserva la cadena ISO original con zona explícita. Los parámetros inválidos producen `ZodError` antes de llamar al gateway. Los errores del gateway se propagan, incluido `404` y `409 sin_cupos`. Una respuesta exitosa incompatible se convierte en `GatewayError` 502 con `codigo: "respuesta_dependencia_incompatible"`. El cliente no tiene caché propio y delega las políticas de lectura al gateway. PATCH no se reenvía si la respuesta es incompatible. En ese caso, el 502 por sí solo no determina si el servicio aplicó la escritura.
 
-La forma de la respuesta de PATCH y los deltas para varios cupos siguen pendientes de confirmación con el Grupo A. La firma acepta `number` y la validación limita el valor en tiempo de ejecución.
+El OpenAPI y la implementación de A coinciden en estos deltas. La orquestación y el simulador conservan su comportamiento actual. La publicación en el gateway y la idempotencia de los ajustes siguen pendientes. Consulta [el contraste de N21](progress/22-n21-contratos-integracion.md).
 
 ```ts
 import { createGatewayClientFromEnv, GatewayError } from "./clients/gateway.client";
@@ -140,7 +140,7 @@ export function identificarError(error: unknown) {
 
 `obtenerPuntaje(perfilId: string): Promise<PuntajeReputacion>` llama a `GET /perfiles/{id}/puntaje`. El resultado contiene `puntaje: number` entre 0 y 5, `insignia` igual a `nuevo`, `confiable`, `en_observacion` o `regular`, `viajesCompletados: number` y `totalCalificaciones: number` como enteros no negativos, y `tasaCancelacion: number` entre 0 y 1. El identificador se valida y codifica antes de llamar al gateway.
 
-Un identificador inválido produce `ZodError`. Los errores de gateway como 404 y 503 se propagan. Un resultado incompatible produce el 502 controlado descrito en Rutas. Este cliente carece de caché propio y delega los reintentos al transporte. Se debe contrastar el esquema local con el OpenAPI definitivo del Grupo B.
+Un identificador inválido produce `ZodError`. Los errores de gateway como 404 y 503 se propagan. Un resultado incompatible produce el 502 controlado descrito en Rutas. Este cliente carece de caché propio y delega los reintentos al transporte. El esquema coincide con el OpenAPI del MID de B revisado en N21. Queda pendiente validar la publicación y autorización reales en el gateway.
 
 ```ts
 import { createGatewayClientFromEnv } from "./clients/gateway.client";
