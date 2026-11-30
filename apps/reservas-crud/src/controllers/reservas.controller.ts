@@ -137,3 +137,23 @@ export const actualizarEstado: RequestHandler = async (_req, res, next) => {
     next(error);
   }
 };
+
+export const obtenerReservaPorId: RequestHandler = async (_req, res, next) => {
+  try {
+    const { id } = parametrosValidados(res);
+    const reserva = await consultarReservaPorId(id);
+
+    if (reserva === null) {
+      res.status(404).json({
+        codigo: "recurso_no_encontrado",
+        mensaje: "La reserva no existe.",
+        detalle: {}
+      });
+      return;
+    }
+
+    res.status(200).json(serializarReserva(reserva));
+  } catch (error) {
+    next(error);
+  }
+};

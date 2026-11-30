@@ -16,7 +16,7 @@ export function parseGatewayResponse<T>(schema: z.ZodType<T>, data: unknown): T 
       codigo: "respuesta_dependencia_incompatible",
       mensaje: "La dependencia devolvió una respuesta incompatible.",
       detalle: {}
-    });
+    }, "incompatible");
   }
   return parsed.data;
 }
