@@ -132,6 +132,7 @@ export const listarReservasQuerySchema = z
       rechazarValorConsultaNoSimple,
       z.enum(ESTADOS_RESERVA, { message: "Valor no permitido." }).optional()
     ),
+    activa: z.preprocess((valor) => valor === undefined ? undefined : valor === "true" ? true : valor === "false" ? false : valor, z.boolean().optional()),
     page: schemaQueryEntero({ min: 1, max: 1_000_000, default: 1 }),
     limit: schemaQueryEntero({ min: 1, max: 100, default: 10 })
   })

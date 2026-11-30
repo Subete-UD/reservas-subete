@@ -33,7 +33,7 @@ paths:
         - Reservas
       summary: Consultar reservas
       description: |
-        Lista reservas con filtros opcionales por pasajero, ruta y estado.
+        Lista reservas con filtros opcionales por pasajero, ruta, estado y `activa`.
         Aplica paginación a los resultados. Responde 400 si los parámetros son inválidos,
         desconocidos o aparecen más de una vez en la consulta.
       parameters:
@@ -63,6 +63,13 @@ paths:
           description: Estado por el cual se filtran las reservas.
           schema:
             $ref: '#/components/schemas/EstadoReserva'
+
+        - name: activa
+          in: query
+          required: false
+          description: Si es true, limita a reservas pendientes o confirmadas.
+          schema:
+            type: boolean
 
         - name: page
           in: query
@@ -129,8 +136,8 @@ paths:
         - Reservas
       summary: Crear reserva
       description: |
-        Crea una reserva en estado pendiente. La operación que usará el MID para
-        persistir una reserva confirmada está pendiente de definición.
+        Crea una reserva en estado pendiente. La confirmación y cancelación idempotentes
+        del MID usan las rutas internas descritas más abajo.
       requestBody:
         required: true
         description: Datos para registrar una reserva en estado pendiente.
@@ -204,12 +211,9 @@ paths:
       description: |
         Transiciones permitidas:
         - pendiente -> confirmada
-        - pendiente -> cancelada
         - confirmada -> completada
-        - confirmada -> cancelada
 
-        Una transición no permitida responde 409. El mecanismo para persistir
-        una penalización durante la cancelación está pendiente de definición.
+        La cancelación por PATCH responde 409 `cancelacion_requiere_mid`.
       parameters:
         - $ref: '#/components/parameters/ReservaId'
 
@@ -242,6 +246,55 @@ paths:
 
         '409':
           $ref: '#/components/responses/ErrorResponse'
+
+  /reservas/confirmadas:
+    post:
+      operationId: confirmarReservaInterna
+      tags: [Reservas]
+      summary: Confirmar reserva con idempotencia
+      description: Usa `idOperacion` UUID. La primera alta responde 201; una repetición idéntica responde 200; datos distintos responden 409 `conflicto_idempotencia`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmarReserva'
+      responses:
+        '201': { description: Reserva confirmada., content: { application/json: { schema: { $ref: '#/components/schemas/Reserva' } } } }
+        '200': { description: Repetición idempotente., content: { application/json: { schema: { $ref: '#/components/schemas/Reserva' } } } }
+        '409': { $ref: '#/components/responses/ErrorResponse' }
+
+  /reservas/operaciones/{idOperacion}:
+    get:
+      operationId: consultarOperacion
+      tags: [Reservas]
+      summary: Consultar resultado de operación
+      parameters:
+        - name: idOperacion
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Estado actual de la reserva., content: { application/json: { schema: { $ref: '#/components/schemas/Reserva' } } } }
+        '404': { $ref: '#/components/responses/ErrorResponse' }
+
+  /reservas/{id}/cancelaciones:
+    post:
+      operationId: cancelarReservaInterna
+      tags: [Reservas]
+      summary: Cancelar reserva con idempotencia
+      parameters:
+        - $ref: '#/components/parameters/ReservaId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CancelarReserva'
+      responses:
+        '200': { description: Cancelación aplicada o repetida., content: { application/json: { schema: { $ref: '#/components/schemas/Reserva' } } } }
+        '404': { $ref: '#/components/responses/ErrorResponse' }
+        '409': { $ref: '#/components/responses/ErrorResponse' }
 
 components:
   securitySchemes:
@@ -402,6 +455,24 @@ components:
           maximum: 99999999.99
           multipleOf: 0.01
           example: 4000
+
+    ConfirmarReserva:
+      allOf:
+        - $ref: '#/components/schemas/CrearReserva'
+        - type: object
+          required: [idOperacion]
+          properties:
+            idOperacion:
+              type: string
+              format: uuid
+
+    CancelarReserva:
+      type: object
+      additionalProperties: false
+      required: [idOperacion, penalizacion]
+      properties:
+        idOperacion: { type: string, format: uuid }
+        penalizacion: { type: number, minimum: 0, maximum: 99999999.99, multipleOf: 0.01 }
 
     ListaReservas:
       type: object
