@@ -230,3 +230,15 @@ Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas c
 **Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 320 de 320 pruebas (121 en `reservas-crud` y 199 en `reservas-mid`, con 11 nuevas de DB02). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
 
 **Pendientes**: verificar scopes/routing de N18, contratos definitivos de N21, reintentos de escritura, concurrencia, persistencia de penalizaciones, cálculo de distancia/costo y revisión/aprobación del PR por otro integrante antes de fusionar.
+
+## DB03 - Validación de ruta y disponibilidad (issue #47)
+
+- Rama `feature/47-DB03-validacion-de-ruta-y-disponibilidad` creada desde `origin/feature/46-DB02-integrar-clientes-http-en-servicios-de-negocio`. `origin/main` ya estaba incluido y no generó merge adicional.
+- `src/services/reservas.service.ts` valida la ruta antes de cualquier otra regla. Un 404 del cliente de Rutas se convierte en `404 ruta_no_encontrada` con `detalle.rutaId`; cualquier estado distinto de `abierta`, incluido `llena`, responde `409 ruta_cerrada`. Las respuestas 502 incompatibles y 503 de la dependencia se propagan sin transformarlas en errores de ruta.
+- Se conserva el conductor efectivo de Rutas para la persistencia del CRUD. Una lectura ordinaria no actualiza participantes ni sustituye la notificación de reasignación de N18.
+- `tests/reservas-db03.test.js` añade 6 pruebas HTTP: 404 de Rutas, estados `llena` y `cerrada`, propagación de 502 y 503, ausencia de llamadas posteriores en los fallos y aceptación de ruta abierta con `conductor_id` enviado al CRUD.
+- No se modificaron los contratos OpenAPI ni `docs/INTEGRATION_GUIDE.md`. No se acredita conectividad ni scopes reales del gateway.
+
+**Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 326 de 326 pruebas (121 en `reservas-crud` y 205 en `reservas-mid`, con 6 nuevas de DB03). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
+
+**Pendientes**: revisión/aprobación del PR, verificación de N18, concurrencia sobre cupos, notificación de reasignación y cierre del issue solo con evidencia verificable.
