@@ -16,8 +16,10 @@ jobs:
   deploy:
     name: Publicar, migrar, desplegar y verificar
     if: >-
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
       github.event.pull_request.merged == true &&
-      github.ref == 'refs/heads/main' &&
+      github.event.pull_request.base.ref == 'main' &&
       vars.RESERVAS_CD_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40

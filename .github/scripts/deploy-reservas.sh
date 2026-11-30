@@ -15,7 +15,7 @@ assert_main() {
   local remote_ref
   remote_ref=$(git ls-remote --exit-code origin refs/heads/main)
   if [[ "${remote_ref%%$'\t'*}" != "$RELEASE_SHA" ]]; then
-    echo "El commit de este PR ya no es la punta de main. Se detiene este despliegue."
+    echo "El SHA del despliegue ya no es la punta de main. Se detiene este despliegue."
     return 1
   fi
 }
