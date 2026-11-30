@@ -196,3 +196,9 @@ Nicolás comunicó la aceptación de ambos Daniel sobre filtro de activas, tres 
 Nicolás confirmó que nunca se ha creado una reserva. El contrato requiere conductor_id como string obligatorio y no nulo desde toda alta, pendiente o confirmada. Aún falta incorporarlo al esquema, modelo, OpenAPI y pruebas. Nicolás comunicó la aceptación de ambos Daniel sobre el cuerpo del 503 de conciliación, la comparación idempotente de datos originales, la lectura del estado actual por UUID y la prohibición de cancelar por PATCH público. El contrato interno quedó acordado y su implementación sigue pendiente. N18 conserva scopes, routing, conectividad, idempotencia de cupos y notificaciones de reasignación con A. La aceptación comunicada no equivale a aprobación formal del PR #78.
 
 Compilación correcta, 273 pruebas aprobadas (121 CRUD y 152 MID), Redocly sin errores con dos advertencias conocidas de localhost, enlaces y anclas locales comprobados, y diff documental sin errores de espacios.
+
+## N20 — Cliente tipado del CRUD de Reservas
+
+El MID incorpora cinco operaciones del CRUD a través del gateway: detalle, primera página de activas, persistencia confirmada, consulta de operación y cancelación interna. La validación exige un conductor en toda Reserva. Se conserva el UUID suministrado. El transporte distingue 201/200, conserva errores seguros y separa HTTP, fallo de red, timeout y respuesta incompatible. Las escrituras se envían una vez por invocación.
+
+Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas con un gateway HTTP simulado. La suite no acredita conectividad ni autorización en el clúster. La rama toma como referencia el contrato de N19 del PR #78 en 2b7d7a2. N19 ya está integrado en main. Quedan pendientes los acuerdos de N18 y la disponibilidad de las operaciones v0.2 del CRUD.
