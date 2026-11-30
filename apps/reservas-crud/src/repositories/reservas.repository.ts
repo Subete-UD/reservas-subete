@@ -55,3 +55,7 @@ export async function actualizarEstadoReserva(id: string, estado: EstadoReserva)
   if (reserva === null) return null;
   return reserva.update({ estado });
 }
+
+export async function eliminarReservaPendiente(id: string): Promise<number> {
+  return Reserva.destroy({ where: { id, estado: "pendiente" } });
+}

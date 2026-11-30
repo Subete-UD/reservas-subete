@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { RequestHandler, Response } from "express";
 import type { EstadoReserva } from "../models/estados";
 import { transicionPermitida } from "../models/estados";
-import { actualizarEstadoReserva, consultarReservaPorId, consultarReservas, crearReserva } from "../repositories/reservas.repository";
+import { actualizarEstadoReserva, consultarReservaPorId, consultarReservas, crearReserva, eliminarReservaPendiente } from "../repositories/reservas.repository";
 import type { ActualizarEstadoReservaInput, CrearReservaInput, ListarReservasQueryInput, ReservaIdParamInput } from "../validators/reserva.validators";
 
 export interface ReservaSerializada {
@@ -133,6 +133,31 @@ export const actualizarEstado: RequestHandler = async (_req, res, next) => {
 
     const actualizada = await actualizarEstadoReserva(id, estado);
     res.status(200).json(serializarReserva(actualizada ?? actual));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const eliminarReserva: RequestHandler = async (_req, res, next) => {
+  try {
+    const { id } = parametrosValidados(res);
+    const reserva = await consultarReservaPorId(id);
+
+    if (reserva === null) {
+      res.status(404).json({ codigo: "recurso_no_encontrado", mensaje: "La reserva no existe.", detalle: {} });
+      return;
+    }
+    if ((reserva.get("estado") as EstadoReserva) !== "pendiente") {
+      res.status(409).json({ codigo: "reserva_no_pendiente", mensaje: "Solo se pueden eliminar reservas pendientes.", detalle: {} });
+      return;
+    }
+
+    const eliminadas = await eliminarReservaPendiente(id);
+    if (eliminadas === 0) {
+      res.status(409).json({ codigo: "reserva_no_pendiente", mensaje: "La reserva dejó de estar pendiente.", detalle: {} });
+      return;
+    }
+    res.status(204).send();
   } catch (error) {
     next(error);
   }

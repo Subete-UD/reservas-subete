@@ -183,6 +183,14 @@ La respuesta de `GET /reservas/{id}` también debe incluir `conductor_id` cuando
 - El CRUD responde 409 `cancelacion_requiere_mid` para cualquier cancelación y 409 `transicion_estado_invalida` para transiciones no permitidas.
 - Se cubren respuestas 200, 404, 409 y validación de parámetros y cuerpo. La operación conserva los participantes de la reserva.
 
+## DG09 - DELETE /reservas/{id}
+
+- Rama `feature/DG09-delete-reserva` creada sobre DG08 para conservar la cadena de cambios del CRUD.
+- Se implementó la eliminación condicionada a `estado = pendiente` con respuesta 204 sin cuerpo.
+- Las reservas inexistentes responden 404 y las confirmadas, canceladas o completadas responden 409 `reserva_no_pendiente`.
+- La eliminación usa una condición de estado en la operación `destroy` para evitar borrar una reserva que cambió de estado entre la lectura y la eliminación.
+- Se añadieron pruebas para 204, 404 y 409. La verificación completa queda pendiente de ejecutar.
+
 ## N23 y N24 — Infraestructura y entrega privada de Reservas
 
 | Evidencia | Resultado |
