@@ -10,6 +10,7 @@ export interface ReservaAttributes {
   id: string;
   ruta_id: string;
   pasajero_id: string;
+  conductor_id: string;
   cupos: number;
   abordaje: string;
   descenso: string;
@@ -68,6 +69,10 @@ export const Reserva = sequelize.define<ReservaModel, ReservaCreationAttributes>
       allowNull: false
     },
     pasajero_id: {
+      type: DataTypes.STRING,
+      allowNull: false
+    },
+    conductor_id: {
       type: DataTypes.STRING,
       allowNull: false
     },
