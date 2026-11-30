@@ -70,18 +70,18 @@ describe("Rutas MID de reservas", () => {
         cupos: 2,
         abordaje: "Plaza Central",
         descenso: "Universidad",
-        costo: 0,
+        costo: 4000,
         estado: "confirmada",
         penalizacion: 0
       }),
       desgloseCosto: {
         precioTotalRuta: 12_000,
-        distanciaTramo: 0,
-        distanciaTotal: 0,
+        distanciaTramo: 5.56,
+        distanciaTotal: 5.56,
         cuposTotales: 6,
         cuposReservados: 2,
-        costoCalculado: 0,
-        metodoDistancia: "pendiente_acuerdo"
+        costoCalculado: 4000,
+        metodoDistancia: "longitud_trazado_completo"
       }
     });
   });
