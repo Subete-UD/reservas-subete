@@ -111,7 +111,7 @@ export function crearServiciosReservasDesdeEnv(
   } = {}
 ): ServiciosReservas {
   if (!gatewayConfigurado(env)) {
-    return crearServiciosReservasSimulados(opciones);
+    throw new Error("La configuración del gateway es obligatoria para preparar los servicios de reservas.");
   }
 
   const gateway = createGatewayClientFromEnv(env);

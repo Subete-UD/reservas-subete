@@ -4,16 +4,16 @@ import { parseGatewayResponse, resourceId } from "./gateway-resource";
 
 type ReservasTransport = Pick<ReturnType<typeof createGatewayClientFromEnv>, "requestWithStatus">;
 
-const identificador = resourceId.refine((id) => id.length <= 100 && !/\s/.test(id));
+export const reservaIdSchema = resourceId.refine((id) => id.length <= 100 && !/\s/.test(id));
 const punto = z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001F\u007F]+$/u);
 const importe = z.number().nonnegative().max(99_999_999.99).multipleOf(0.01);
 const idOperacion = z.uuid();
 const estado = z.enum(["pendiente", "confirmada", "cancelada", "completada"]);
 
 const datosReserva = z.object({
-  ruta_id: identificador,
-  pasajero_id: identificador,
-  conductor_id: identificador,
+  ruta_id: reservaIdSchema,
+  pasajero_id: reservaIdSchema,
+  conductor_id: reservaIdSchema,
   cupos: z.number().int().min(1).max(2_147_483_647),
   abordaje: punto,
   descenso: punto,
@@ -23,7 +23,7 @@ const datosReserva = z.object({
 const confirmar = datosReserva.extend({ idOperacion }).strict();
 const cancelar = z.strictObject({ idOperacion, penalizacion: importe });
 const reserva = datosReserva.extend({
-  id: identificador,
+  id: reservaIdSchema,
   estado,
   penalizacion: importe,
   creado_en: z.iso.datetime({ offset: true }),
@@ -56,7 +56,7 @@ function estadoIncompatible(): never {
 export function createReservasCrudClient(gateway: ReservasTransport) {
   return {
     async obtenerReserva(reservaId: string): Promise<Reserva> {
-      const id = encodeURIComponent(identificador.parse(reservaId));
+      const id = encodeURIComponent(reservaIdSchema.parse(reservaId));
       const response = await gateway.requestWithStatus({ method: "GET", path: `/reservas/${id}` });
       if (response.status !== 200) estadoIncompatible();
       return parseGatewayResponse(reserva, response.data);
@@ -67,8 +67,8 @@ export function createReservasCrudClient(gateway: ReservasTransport) {
         method: "GET",
         path: "/reservas",
         params: {
-          usuarioId: identificador.parse(usuarioId),
-          rutaId: identificador.parse(rutaId),
+          usuarioId: reservaIdSchema.parse(usuarioId),
+          rutaId: reservaIdSchema.parse(rutaId),
           estado: "activa",
           page: 1,
           limit: 1
@@ -97,7 +97,7 @@ export function createReservasCrudClient(gateway: ReservasTransport) {
     },
 
     async cancelarReserva(reservaId: string, entrada: CancelarReserva): Promise<Reserva> {
-      const id = encodeURIComponent(identificador.parse(reservaId));
+      const id = encodeURIComponent(reservaIdSchema.parse(reservaId));
       const response = await gateway.requestWithStatus({
         method: "POST", path: `/reservas/${id}/cancelaciones`, data: cancelar.parse(entrada)
       });

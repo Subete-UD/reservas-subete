@@ -1,5 +1,7 @@
 # Progreso de reservas-subete
 
+Los avances nuevos se registran en [archivos por issue](progress/). Esta página conserva el historial compartido. Cada PR añade o actualiza únicamente el registro de su issue, sin ampliar una lista central de entradas.
+
 ## Preparación del CD (N24)
 
 La rama de [N24](https://github.com/Subete-UD/reservas-subete/issues/25) incorpora el workflow CD con OIDC, publicación de las dos imágenes por SHA, migración puntual y prueba de humo en el entorno interno. La variable de repositorio `RESERVAS_CD_ENABLED` debe habilitarse después de autorizar el primer despliegue. El pipeline registra la fase que falla y deja la decisión de recuperación fuera del workflow.
@@ -164,6 +166,17 @@ OpenAPI declara las restricciones de los validadores. Pasaron compilación, 237 
 ### Seguimiento de revisión DG05
 
 OpenAPI declara los errores del listado. Falta verificar el listado autenticado con PostgreSQL desechable. Pasaron compilación, 253 pruebas locales y validación OpenAPI.
+## DG06 - GET /reservas/{id}
+
+- Rama `feature/DG06-get-reserva` creada desde `main` actualizada con `origin/main`.
+- Se incorporó la consulta por identificador con `Reserva.findByPk`, reutilizando la validación de `reservaIdParamSchema` y la serialización existente. La operación devuelve 200 con el detalle o 404 `recurso_no_encontrado` cuando la reserva no existe.
+- Se añadió `tests/obtener-reserva.test.js` con casos de 200, 404, identificador inválido y ausencia de la cabecera del gateway.
+- `npm run build --workspace=apps/reservas-crud` terminó con código 0. `npm test --workspace=apps/reservas-crud -- --runInBand` terminó con código 0 y aprobó 125 de 125 pruebas. La consulta contra PostgreSQL real no se ejecutó.
+
+### Seguimiento de revisión DG06
+
+Pendiente revisar el requisito N19 sobre `conductor_id`, porque el modelo y el contrato CRUD actuales representan la reserva con `ruta_id` y `pasajero_id` y no contienen ese campo.
+
 ## N23 y N24 — Infraestructura y entrega privada de Reservas
 
 | Evidencia | Resultado |
@@ -197,60 +210,8 @@ Nicolás confirmó que nunca se ha creado una reserva. El contrato requiere cond
 
 Compilación correcta, 273 pruebas aprobadas (121 CRUD y 152 MID), Redocly sin errores con dos advertencias conocidas de localhost, enlaces y anclas locales comprobados, y diff documental sin errores de espacios.
 
-## DB01 - Validadores y estructura inicial del MID (issue #45)
-
-- Rama `feature/45-DB01-implementar-validadores-del-mid` creada desde `main` local actualizado (`origin/main` vía `git pull --ff-only`). No se incorporaron las ramas abiertas de Daniel. Sin commit, push ni PR.
-- Se añadieron `src/validators/reserva.validators.ts` y `src/middlewares/validation.middleware.ts`. El cuerpo de reserva exige `rutaId`, `pasajeroId`, `cupos`, `abordaje` y `descenso`, rechaza campos desconocidos y devuelve errores por campo en `detalle.errores` con `origen: body` o `params`. Los IDs admiten como máximo 100 caracteres sin espacios ni caracteres de control.
-- Se añadieron `src/services/reservas.service.ts`, `src/controllers/reservas.controller.ts`, `src/routes/reservas.routes.ts`, `src/errors/errores.ts` y `src/middlewares/errores.middleware.ts`. `app.ts` monta `POST /reservas/reservar-cupo` y `POST /reservas/:id/cancelar` después del `gatewayMiddleware` y `express.json()`; `/health` sigue público.
-- Los servicios usan dependencias inyectadas. `src/config/servicios.ts` y `src/clients/reservas-crud.simulado.ts` proporcionan rutas, reputación y persistencia simuladas para esta primera entrega; no hay acceso directo a PostgreSQL ni llamadas a servicios A o B.
-- La reserva valida que la ruta esté abierta, que el pasajero no esté en observación y que no exista reserva activa previa. Descuenta los cupos uno a uno, crea la reserva y devuelve cupos si falla cualquier paso posterior. La cancelación calcula penalización del 50% si faltan menos de 60 minutos y libera los cupos; ese plazo y el reloj son configurables en el simulador. El costo y la distancia quedan en cero con `metodoDistancia: pendiente_acuerdo` hasta acordar el cálculo.
-- `tests/reservas.test.js` cubre reserva correcta, duplicados, errores de cuerpo y parámetros, campos desconocidos, cancelación, reserva inexistente y falta de cupos con compensación.
-- No se modificaron los contratos OpenAPI. Sigue pendiente documentar el `400` de cancelación y acordar cómo persistir una reserva confirmada y su penalización en el CRUD propio.
-
-**Conteos reales**: `npm install --no-audit --no-fund` instaló las dependencias del workspace porque `node_modules` estaba vacío; el lockfile no cambió. `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 281 de 281 pruebas (121 en `reservas-crud` y 160 en `reservas-mid`, con 8 pruebas nuevas de DB01). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
-
-**Pendientes**: reemplazar los puertos simulados por clientes reales vía gateway; acordar operaciones y scopes del CRUD propio; definir cálculo de distancia y costo, semántica de varios cupos y persistencia de penalizaciones; revisar y aprobar el PR por otro integrante antes de fusionar.
-
 ## N20 — Cliente tipado del CRUD de Reservas
 
 El MID incorpora cinco operaciones del CRUD a través del gateway: detalle, primera página de activas, persistencia confirmada, consulta de operación y cancelación interna. La validación exige un conductor en toda Reserva. Se conserva el UUID suministrado. El transporte distingue 201/200, conserva errores seguros y separa HTTP, fallo de red, timeout y respuesta incompatible. Las escrituras se envían una vez por invocación.
 
-Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas con un gateway HTTP simulado. La suite no acredita conectividad ni autorización en el clúster. La rama toma como referencia el contrato de N19 del PR #78 en 2b7d7a2. Quedan pendientes su fusión, los acuerdos de N18 y la disponibilidad de las operaciones v0.2 del CRUD.
-
-## DB02 - Integración de clientes HTTP en los servicios de negocio (issue #46)
-
-- Rama `feature/46-DB02-integrar-clientes-http-en-servicios-de-negocio` creada desde `origin/feature/45-DB01-implementar-validadores-del-mid` y publicada. Se fusionaron `origin/main` en `ae9d2be` y `origin/feat/21-reservas-crud-client` en `671ed68`; los conflictos de `docs/PROGRESS.md` se resolvieron conservando las secciones N19, DB01 y N20.
-- `src/services/reservas.service.ts` genera `idOperacion` UUID en cada confirmación, obtiene `conductor_id` desde la ruta y lo envía al CRUD. La respuesta HTTP pública conserva su forma anterior: no expone `conductor_id` ni `idOperacion`. La cancelación reutiliza el UUID de la reserva cuando está disponible. Cuando la escritura queda pendiente de conciliación, no se devuelven cupos.
-- `src/clients/reservas-crud.adapter.ts` adapta `createReservasCrudClient` al puerto del servicio: activas con `estado=activa&page=1&limit=1`, confirmación, consulta por UUID, búsqueda por id y cancelación. Los errores ambiguos (503, red, timeout, incompatible o conflicto de idempotencia) se reconcilian con `GET /reservas/operaciones/{idOperacion}`; la ausencia aislada se convierte en `503 operacion_pendiente_conciliacion` con `detalle.idOperacion`.
-- `src/config/servicios.ts` añade `crearServiciosReservasDesdeEnv`: sin `GATEWAY_URL`, `GATEWAY_CLIENT_ID` o `GATEWAY_CLIENT_SECRET` conserva el modo simulado; con configuración completa usa una sola instancia de `createGatewayClientFromEnv` para Rutas, Reputación y CRUD propio. `src/server.ts` inyecta esos servicios en `createApp`.
-- `src/clients/reservas-crud.simulado.ts` registra el UUID por reserva para soportar `consultarOperacion` sin servidor externo.
-- `tests/reservas-db02.test.js` añade 11 pruebas: UUID y conductor enviados al CRUD, ausencia de compensación ante resultado pendiente, reutilización del UUID en cancelación, traducción de la página de activas, reconciliación exitosa y fallida del adaptador, 404 aislado, cancelación ambigua, cableado de un único gateway simulado y conservación del modo simulado sin configuración.
-- No se modificaron los contratos OpenAPI ni `docs/INTEGRATION_GUIDE.md`. No se acredita conectividad, scopes ni autorización del gateway real.
-
-**Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 320 de 320 pruebas (121 en `reservas-crud` y 199 en `reservas-mid`, con 11 nuevas de DB02). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
-
-**Pendientes**: verificar scopes/routing de N18, contratos definitivos de N21, reintentos de escritura, concurrencia, persistencia de penalizaciones, cálculo de distancia/costo y revisión/aprobación del PR por otro integrante antes de fusionar.
-
-## DB03 - Validación de ruta y disponibilidad (issue #47)
-
-- Rama `feature/47-DB03-validacion-de-ruta-y-disponibilidad` creada desde `origin/feature/46-DB02-integrar-clientes-http-en-servicios-de-negocio`. `origin/main` ya estaba incluido y no generó merge adicional.
-- `src/services/reservas.service.ts` valida la ruta antes de cualquier otra regla. Un 404 del cliente de Rutas se convierte en `404 ruta_no_encontrada` con `detalle.rutaId`; cualquier estado distinto de `abierta`, incluido `llena`, responde `409 ruta_cerrada`. Las respuestas 502 incompatibles y 503 de la dependencia se propagan sin transformarlas en errores de ruta.
-- Se conserva el conductor efectivo de Rutas para la persistencia del CRUD. Una lectura ordinaria no actualiza participantes ni sustituye la notificación de reasignación de N18.
-- `tests/reservas-db03.test.js` añade 6 pruebas HTTP: 404 de Rutas, estados `llena` y `cerrada`, propagación de 502 y 503, ausencia de llamadas posteriores en los fallos y aceptación de ruta abierta con `conductor_id` enviado al CRUD.
-- No se modificaron los contratos OpenAPI ni `docs/INTEGRATION_GUIDE.md`. No se acredita conectividad ni scopes reales del gateway.
-
-**Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 326 de 326 pruebas (121 en `reservas-crud` y 205 en `reservas-mid`, con 6 nuevas de DB03). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
-
-**Pendientes**: revisión/aprobación del PR, verificación de N18, concurrencia sobre cupos, notificación de reasignación y cierre del issue solo con evidencia verificable.
-
-## DB04 - Validación de reputación (issue #48)
-
-- Rama `feature/48-DB04-validacion-de-reputacion` creada desde `origin/feature/47-DB03-validacion-de-ruta-y-disponibilidad`. `origin/main` ya estaba incluido y no generó merge adicional.
-- La regla ya estaba implementada en `src/services/reservas.service.ts`: después de validar la ruta, `obtenerPuntaje(pasajeroId)` bloquea con `403 usuario_bloqueado` cuando la insignia es `en_observacion`. DB04 no duplica la regla ni introduce bloqueos por puntaje ni `tasaCancelacion`.
-- El 404 de Reputación se propaga tal cual como dependencia, sin convertirlo en `pasajero_no_encontrado`. Las respuestas 502 incompatibles y 503 también se propagan, conforme a `docs/INTEGRATION_GUIDE.md`.
-- `tests/reservas-db04.test.js` añade 7 pruebas HTTP: 403 exacta para `en_observacion` sin consultar activas ni descontar cupos, orden Ruta antes que Reputación, continuidad de la reserva para `nuevo`, `confiable` y `regular`, y propagación de 404, 502 y 503.
-- No se modificaron los contratos OpenAPI ni `docs/INTEGRATION_GUIDE.md`. No se acredita conectividad ni scopes reales del gateway.
-
-**Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 333 de 333 pruebas (121 en `reservas-crud` y 212 en `reservas-mid`, con 7 nuevas de DB04). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
-
-**Pendientes**: revisión/aprobación del PR, verificación de N18, concurrencia sobre cupos, notificación de reasignación y cierre del issue solo con evidencia verificable.
+Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas con un gateway HTTP simulado. La suite no acredita conectividad ni autorización en el clúster. La rama toma como referencia el contrato de N19 del PR #78 en 2b7d7a2. N19 ya está integrado en main. Quedan pendientes los acuerdos de N18 y la disponibilidad de las operaciones v0.2 del CRUD.
