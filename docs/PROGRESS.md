@@ -164,6 +164,17 @@ OpenAPI declara las restricciones de los validadores. Pasaron compilación, 237 
 ### Seguimiento de revisión DG05
 
 OpenAPI declara los errores del listado. Falta verificar el listado autenticado con PostgreSQL desechable. Pasaron compilación, 253 pruebas locales y validación OpenAPI.
+## DG06 - GET /reservas/{id}
+
+- Rama `feature/DG06-get-reserva` creada desde `main` actualizada con `origin/main`.
+- Se incorporó la consulta por identificador con `Reserva.findByPk`, reutilizando la validación de `reservaIdParamSchema` y la serialización existente. La operación devuelve 200 con el detalle o 404 `recurso_no_encontrado` cuando la reserva no existe.
+- Se añadió `tests/obtener-reserva.test.js` con casos de 200, 404, identificador inválido y ausencia de la cabecera del gateway.
+- `npm run build --workspace=apps/reservas-crud` terminó con código 0. `npm test --workspace=apps/reservas-crud -- --runInBand` terminó con código 0 y aprobó 125 de 125 pruebas. La consulta contra PostgreSQL real no se ejecutó.
+
+### Seguimiento de revisión DG06
+
+Pendiente revisar el requisito N19 sobre `conductor_id`, porque el modelo y el contrato CRUD actuales representan la reserva con `ruta_id` y `pasajero_id` y no contienen ese campo.
+
 ## N23 y N24 — Infraestructura y entrega privada de Reservas
 
 | Evidencia | Resultado |

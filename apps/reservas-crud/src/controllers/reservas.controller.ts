@@ -1,7 +1,7 @@
 import type { RequestHandler, Response } from "express";
 import type { EstadoReserva } from "../models/estados";
-import { consultarReservas } from "../repositories/reservas.repository";
-import type { ListarReservasQueryInput } from "../validators/reserva.validators";
+import { consultarReservaPorId, consultarReservas } from "../repositories/reservas.repository";
+import type { ListarReservasQueryInput, ReservaIdParamInput } from "../validators/reserva.validators";
 
 export interface ReservaSerializada {
   id: string;
@@ -51,6 +51,14 @@ function consultaValidada(res: Response): ListarReservasQueryInput {
   return consulta as ListarReservasQueryInput;
 }
 
+function parametrosValidados(res: Response): ReservaIdParamInput {
+  const parametros = res.locals.validated?.params;
+  if (parametros === undefined) {
+    throw new Error("Los parámetros validados no están disponibles.");
+  }
+  return parametros as ReservaIdParamInput;
+}
+
 export const listarReservas: RequestHandler = async (_req, res, next) => {
   try {
     const consulta = consultaValidada(res);
@@ -65,6 +73,26 @@ export const listarReservas: RequestHandler = async (_req, res, next) => {
         totalPages: total === 0 ? 0 : Math.ceil(total / consulta.limit)
       }
     });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const obtenerReservaPorId: RequestHandler = async (_req, res, next) => {
+  try {
+    const { id } = parametrosValidados(res);
+    const reserva = await consultarReservaPorId(id);
+
+    if (reserva === null) {
+      res.status(404).json({
+        codigo: "recurso_no_encontrado",
+        mensaje: "La reserva no existe.",
+        detalle: {}
+      });
+      return;
+    }
+
+    res.status(200).json(serializarReserva(reserva));
   } catch (error) {
     next(error);
   }
