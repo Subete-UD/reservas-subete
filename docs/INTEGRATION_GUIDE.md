@@ -192,7 +192,7 @@ export async function consultarPronosticoEnOrigen(ruta: Ruta) {
 }
 ```
 
-El ejemplo ilustra la consulta para el origen de una ruta. Falta conectar el endpoint de clima con los datos de Reservas y Rutas y confirmar las operaciones de acceso. El borrador del MID prevé HTTP 200 para `disponible: false`. El cliente devuelve datos y la futura capa HTTP construirá la respuesta del endpoint. [Contrato MID](../contracts/reservas-mid.yaml)
+El endpoint protegido `GET /reservas/{id}/clima` usa el origen `ruta.origen.punto.coordinates` y `ruta.salida`. Esta elección sigue el ejemplo del origen y el propósito de consultar el clima de salida. La sección 7 oficial no especifica coordenadas. El MID conserva en `salida` el offset recibido y selecciona el intervalo que contiene esa salida en UTC. Añade `reservaId` y `salida` al resultado del proveedor. Las consultas previas son lecturas por gateway. Ausencia, respuesta incompatible e indisponibilidad previa devuelven 404, 502 y 503 respectivamente. Solo un resultado meteorológico no disponible se devuelve como 200 degradado. La conectividad y permisos reales dependen de N18 y del contraste de Rutas y Reservas en N21. [Contrato MID](../contracts/reservas-mid.yaml) · [N22](https://github.com/Subete-UD/reservas-subete/issues/23)
 
 ## Cliente del CRUD de Reservas (N20)
 

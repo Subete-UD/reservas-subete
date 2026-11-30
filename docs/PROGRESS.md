@@ -1,5 +1,7 @@
 # Progreso de reservas-subete
 
+Los avances nuevos se registran en [archivos por issue](progress/). Esta página conserva el historial compartido. Cada PR añade o actualiza únicamente el registro de su issue, sin ampliar una lista central de entradas.
+
 ## Preparación del CD (N24)
 
 La rama de [N24](https://github.com/Subete-UD/reservas-subete/issues/25) incorpora el workflow CD con OIDC, publicación de las dos imágenes por SHA, migración puntual y prueba de humo en el entorno interno. La variable de repositorio `RESERVAS_CD_ENABLED` debe habilitarse después de autorizar el primer despliegue. El pipeline registra la fase que falla y deja la decisión de recuperación fuera del workflow.
