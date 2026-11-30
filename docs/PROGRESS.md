@@ -219,3 +219,7 @@ Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas c
 
 El CRUD cuenta con suites automatizadas para listado, detalle, creación, transiciones, eliminación, validadores, errores, gateway, modelo, migraciones, unicidad y semillas. La ejecución local en este entorno quedó limitada por `EACCES` al abrir puertos efímeros; la compilación sí pasa y CI debe ejecutar la matriz completa.
 
+## DG15 — Simulación de integración PostgreSQL y Docker
+
+Se añadió una suite reproducible que valida la definición de Compose, PostgreSQL 16, healthchecks, migraciones principales, `conductor_id` obligatorio y el formato común de errores. Es una simulación estática/contractual; la ejecución contra PostgreSQL y Docker reales queda pendiente de un runner con Docker disponible.
+
