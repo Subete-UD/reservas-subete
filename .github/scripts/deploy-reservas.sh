@@ -48,10 +48,22 @@ preflight() {
   fi
 }
 
+prepare_job_template() {
+  local job=$1 script=$2 template_file=$3
+  # Azure CLI lee JSON como YAML. Enviar solo properties.template conserva el resto del Job.
+  if ! az_app job show --name "$job" --query properties.template -o json 2>/dev/null \
+    | node .github/scripts/prepare-job-template.cjs "$crud_image" "$script" > "$template_file"; then
+    echo "No se pudo preparar la plantilla de $job."
+    return 1
+  fi
+}
+
 run_job() {
-  local job=$1 script=$2 execution status attempt actual_image
-  execution=$(az_app job start --name "$job" --image "$crud_image" \
-    --command npm --args run "$script" --query name -o tsv)
+  local job=$1 template_file=$2 execution status attempt actual_image
+  if ! execution=$(az_app job start --name "$job" --yaml "$template_file" --query name -o tsv 2>/dev/null); then
+    echo "Azure no confirmó el inicio de $job. Comprueba sus ejecuciones antes de repetir."
+    return 1
+  fi
   [[ -n "$execution" && "$execution" != None ]]
   printf -- '- Ejecución de %s: `%s`\n' "$job" "$execution" >> "$GITHUB_STEP_SUMMARY"
   for ((attempt = 0; attempt < 60; attempt++)); do
@@ -59,7 +71,8 @@ run_job() {
       --query properties.status -o tsv)
     case "$status" in
       Succeeded)
-        actual_image=$(az_app job execution show --name "$job" --job-execution-name "$execution" --query "properties.template.containers[0].image" -o tsv)
+        actual_image=$(az_app job execution show --name "$job" --job-execution-name "$execution" \
+          --query "properties.template.containers[?name=='reservas'].image | [0]" -o tsv)
         [[ "$actual_image" == "$crud_image" ]] || { echo "Digest inesperado en $job."; return 1; }
         printf -- '- Job completado con imagen verificada: `%s`\n' "$actual_image" >> "$GITHUB_STEP_SUMMARY"
         return 0 ;;
@@ -91,7 +104,18 @@ deploy_app() {
 }
 
 phase=preflight
-trap 'rc=$?; if ((rc != 0)); then printf "\nFallo en %s. No se realizó reversión automática.\n" "$phase" >> "$GITHUB_STEP_SUMMARY"; fi' EXIT
+job_templates=""
+cleanup() {
+  local rc=$?
+  if [[ -n "$job_templates" ]]; then
+    rm -f -- "$job_templates/migration.yaml" "$job_templates/smoke.yaml"
+    rmdir -- "$job_templates"
+  fi
+  if ((rc != 0)); then
+    printf "\nFallo en %s. No se realizó reversión automática.\n" "$phase" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+trap cleanup EXIT
 assert_main
 preflight
 
@@ -116,8 +140,14 @@ mid_image=$(pinned_image reservas-mid)
 printf -- '- Commit: `%s`\n- CRUD: `%s`\n- MID: `%s`\n' "$RELEASE_SHA" "$crud_image" "$mid_image" >> "$GITHUB_STEP_SUMMARY"
 assert_main
 
+phase=plantillas_de_jobs
+job_templates=$(mktemp -d)
+prepare_job_template "$AZURE_MIGRATION_JOB" migrate:release "$job_templates/migration.yaml"
+prepare_job_template "$AZURE_SMOKE_JOB" smoke:production "$job_templates/smoke.yaml"
+assert_main
+
 phase=migracion
-run_job "$AZURE_MIGRATION_JOB" migrate:release
+run_job "$AZURE_MIGRATION_JOB" "$job_templates/migration.yaml"
 
 phase=despliegue
 revision_suffix="gh-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -125,5 +155,5 @@ deploy_app "$AZURE_CRUD_APP" "$crud_image"
 deploy_app "$AZURE_MID_APP" "$mid_image"
 
 phase=prueba_de_humo
-run_job "$AZURE_SMOKE_JOB" smoke:production
+run_job "$AZURE_SMOKE_JOB" "$job_templates/smoke.yaml"
 printf '\nAmbas APIs respondieron 200 en /health. Commit: `%s`.\n' "$RELEASE_SHA" >> "$GITHUB_STEP_SUMMARY"

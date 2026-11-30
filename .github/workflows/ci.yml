@@ -39,6 +39,9 @@ jobs:
       - name: Ejecutar pruebas
         run: npm test
 
+      - name: Verificar las plantillas de ejecución de CD
+        run: node --test .github/scripts/prepare-job-template.test.cjs
+
       - name: Validar contratos OpenAPI
         run: npx --yes @redocly/cli@2.82.0 lint --extends minimal contracts/reservas-crud.yaml contracts/reservas-mid.yaml
 
