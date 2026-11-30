@@ -187,3 +187,17 @@ El [issue #18](https://github.com/Subete-UD/reservas-subete/issues/18) queda abi
 La revalidación del 2026-11-26 mantuvo los resultados de auditoría. La evaluación registra por separado el hallazgo histórico de DG01 en el [PR #67](https://github.com/Subete-UD/reservas-subete/pull/67): el cambio revisado desactivaba la validación del servidor al habilitar TLS. El hallazgo corresponde a la configuración propuesta en ese PR y no al aviso de las dependencias.
 
 Al integrar DG01, main incorporó la validación del certificado con rejectUnauthorized: true. La evaluación de N17 conserva el alcance y los resultados de la fecha en que se realizó.
+
+## DB01 - Validadores y estructura inicial del MID (issue #45)
+
+- Rama `feature/45-DB01-implementar-validadores-del-mid` creada desde `main` local actualizado (`origin/main` vía `git pull --ff-only`). No se incorporaron las ramas abiertas de Daniel. Sin commit, push ni PR.
+- Se añadieron `src/validators/reserva.validators.ts` y `src/middlewares/validation.middleware.ts`. El cuerpo de reserva exige `rutaId`, `pasajeroId`, `cupos`, `abordaje` y `descenso`, rechaza campos desconocidos y devuelve errores por campo en `detalle.errores` con `origen: body` o `params`. Los IDs admiten como máximo 100 caracteres sin espacios ni caracteres de control.
+- Se añadieron `src/services/reservas.service.ts`, `src/controllers/reservas.controller.ts`, `src/routes/reservas.routes.ts`, `src/errors/errores.ts` y `src/middlewares/errores.middleware.ts`. `app.ts` monta `POST /reservas/reservar-cupo` y `POST /reservas/:id/cancelar` después del `gatewayMiddleware` y `express.json()`; `/health` sigue público.
+- Los servicios usan dependencias inyectadas. `src/config/servicios.ts` y `src/clients/reservas-crud.simulado.ts` proporcionan rutas, reputación y persistencia simuladas para esta primera entrega; no hay acceso directo a PostgreSQL ni llamadas a servicios A o B.
+- La reserva valida que la ruta esté abierta, que el pasajero no esté en observación y que no exista reserva activa previa. Descuenta los cupos uno a uno, crea la reserva y devuelve cupos si falla cualquier paso posterior. La cancelación calcula penalización del 50% si faltan menos de 60 minutos y libera los cupos; ese plazo y el reloj son configurables en el simulador. El costo y la distancia quedan en cero con `metodoDistancia: pendiente_acuerdo` hasta acordar el cálculo.
+- `tests/reservas.test.js` cubre reserva correcta, duplicados, errores de cuerpo y parámetros, campos desconocidos, cancelación, reserva inexistente y falta de cupos con compensación.
+- No se modificaron los contratos OpenAPI. Sigue pendiente documentar el `400` de cancelación y acordar cómo persistir una reserva confirmada y su penalización en el CRUD propio.
+
+**Conteos reales**: `npm install --no-audit --no-fund` instaló las dependencias del workspace porque `node_modules` estaba vacío; el lockfile no cambió. `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 281 de 281 pruebas (121 en `reservas-crud` y 160 en `reservas-mid`, con 8 pruebas nuevas de DB01). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
+
+**Pendientes**: reemplazar los puertos simulados por clientes reales vía gateway; acordar operaciones y scopes del CRUD propio; definir cálculo de distancia y costo, semántica de varios cupos y persistencia de penalizaciones; revisar y aprobar el PR por otro integrante antes de fusionar.
