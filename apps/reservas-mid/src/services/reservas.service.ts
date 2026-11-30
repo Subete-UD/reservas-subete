@@ -104,6 +104,14 @@ function esOperacionPendiente(error: unknown): boolean {
     error.codigo === "operacion_pendiente_conciliacion";
 }
 
+function esDescuentoIncierta(error: unknown): boolean {
+  return error instanceof GatewayError &&
+    (error.status === 502 ||
+      error.kind === "incompatible" ||
+      error.kind === "transport" ||
+      error.kind === "timeout");
+}
+
 async function obtenerRutaDisponible(
   rutas: ClienteRutasServicio,
   rutaId: string
@@ -180,7 +188,19 @@ export function crearServiciosReservas(
     let cuposDescontados = 0;
     try {
       for (let indice = 0; indice < solicitud.cupos; indice += 1) {
-        await dependencias.rutas.actualizarCupos(solicitud.rutaId, -1);
+        try {
+          await dependencias.rutas.actualizarCupos(solicitud.rutaId, -1);
+        } catch (error) {
+          if (esDescuentoIncierta(error)) {
+            throw new ErrorNegocio(
+              503,
+              "operacion_pendiente_conciliacion",
+              "No fue posible confirmar el resultado de la operación.",
+              { idOperacion }
+            );
+          }
+          throw error;
+        }
         cuposDescontados += 1;
       }
 
