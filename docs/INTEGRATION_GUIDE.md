@@ -42,11 +42,11 @@ app.use(express.json());
 
 | Exportación | Firma o propiedades |
 | --- | --- |
-| `createGatewayClient` | `createGatewayClient(options: GatewayOptions)` devuelve un objeto con `request`. |
+| `createGatewayClient` | `createGatewayClient(options: GatewayOptions)` devuelve un objeto con `request` y `requestWithStatus`. |
 | `createGatewayClientFromEnv` | `createGatewayClientFromEnv(env: NodeJS.ProcessEnv = process.env)` devuelve el mismo tipo de cliente. |
 | `GatewayError` | Clase con `status: number`, `stage: "token" \| "request"`, `codigo?: string`, `mensaje?: string` y `detalle?: Record<string, unknown>`. |
 
-El método devuelto tiene la firma `request<T = unknown>(request: GatewayRequest): Promise<T>`. Recibe `method` (`GET`, `HEAD`, `OPTIONS`, `POST`, `PUT`, `PATCH` o `DELETE`), `path: string`, `params?: Record<string, string \| number \| boolean>` y `data?: unknown`. Devuelve el cuerpo de Axios. El parámetro genérico expresa el tipo esperado y la validación en tiempo de ejecución queda en los clientes específicos.
+El método devuelto tiene la firma `request<T = unknown>(request: GatewayRequest): Promise<T>`. Recibe `method` (`GET`, `HEAD`, `OPTIONS`, `POST`, `PUT`, `PATCH` o `DELETE`), `path: string`, `params?: Record<string, string \| number \| boolean>` y `data?: unknown`. Devuelve el cuerpo de Axios. `requestWithStatus` devuelve además el estado HTTP en `{status, data}`. El parámetro genérico expresa el tipo esperado y la validación en tiempo de ejecución queda en los clientes específicos.
 
 `GatewayOptions` y `GatewayRequest` son tipos internos. Las opciones de la fábrica son `url`, `tokenPath`, `clientId` y `clientSecret` de tipo `string`, `timeoutMs` y `readRetries` de tipo `number`, y un `tokenContract` opcional. Este último permite configurar `encode(clientId: string, clientSecret: string): { body: string; contentType: string }` y `decode(body: unknown): { accessToken: string; expiresInSeconds: number }`. La solicitud de tokens se hace por POST.
 
@@ -63,7 +63,7 @@ Las operaciones usan `Authorization: Bearer`. El cliente solo acepta rutas con r
 
 Cada instancia guarda solo el token en memoria. Las primeras solicitudes concurrentes comparten su obtención. El vencimiento efectivo se adelanta el menor valor entre 5 segundos y el 10 % de la vigencia. Un 401 invalida el token en caché si coincide con el que falló. Solo `GET`, `HEAD` y `OPTIONS` pueden renovar y repetir una vez ante 401 y reintentar por 503. Las lecturas concurrentes que reciben 401 para el mismo token comparten la renovación. Las escrituras se envían una sola vez. El POST de autenticación tampoco se repite automáticamente. El timeout se aplica por intento y el cliente carece de un plazo global para toda la secuencia.
 
-Los errores de configuración o rutas inválidas generan un `Error`. Las respuestas HTTP de error conservan su estado en `GatewayError`. Los fallos de transporte, el timeout y las redirecciones bloqueadas se traducen a 503. Un fallo al obtener o interpretar el token tiene etapa `token`. Para un error de operación 4xx distinto de 401 y 403, `codigo`, `mensaje` y `detalle` solo se conservan si el cuerpo cumple el esquema y pasa los filtros de tamaño y contenido sensible. Usa `error.mensaje` para el mensaje de negocio y `error.message` para el mensaje genérico.
+Los errores de configuración o rutas inválidas generan un `Error`. Las respuestas HTTP de error conservan su estado en `GatewayError`. Los fallos de transporte, el timeout y las redirecciones bloqueadas se traducen a 503. Un fallo al obtener o interpretar el token tiene etapa `token`. Para un error de operación 4xx distinto de 401 y 403 o un 503, `codigo`, `mensaje` y `detalle` solo se conservan si el cuerpo cumple el esquema y pasa los filtros de tamaño y contenido sensible. Usa `error.mensaje` para el mensaje de negocio y `error.message` para el mensaje genérico.
 
 ### Compartir una instancia
 
@@ -194,15 +194,26 @@ export async function consultarPronosticoEnOrigen(ruta: Ruta) {
 
 El ejemplo ilustra la consulta para el origen de una ruta. Falta conectar el endpoint de clima con los datos de Reservas y Rutas y confirmar las operaciones de acceso. El borrador del MID prevé HTTP 200 para `disponible: false`. El cliente devuelve datos y la futura capa HTTP construirá la respuesta del endpoint. [Contrato MID](../contracts/reservas-mid.yaml)
 
-## Coordinación pendiente con Daniel Gómez
+## Cliente del CRUD de Reservas (N20)
 
-El MID accederá al CRUD propio mediante el gateway. El borrador del CRUD y las reglas oficiales permiten identificar las necesidades, pero hacen falta acuerdos sobre las operaciones autorizadas, sus contratos y los scopes antes de crear el cliente interno. [Borrador del CRUD](../contracts/reservas-crud.yaml) · [Requisitos de Reservas](REQUIREMENTS.md#6-grupo-reservas)
+[reservas-crud.client.ts](../apps/reservas-mid/src/clients/reservas-crud.client.ts) expone `createReservasCrudClient(gateway)`. Reutiliza la instancia de `createGatewayClientFromEnv()` y sus variables `GATEWAY_*`, sin configuración de conexión directa al CRUD. El transporte incorpora `requestWithStatus` para distinguir los éxitos de confirmación y conserva `request` para los clientes existentes.
 
-| Necesidad del MID | Decisión pendiente |
+| Método | Resultado |
 | --- | --- |
-| Consultar una reserva para cancelación o clima | Confirmar la operación de detalle, los campos requeridos y el scope de acceso interno. |
-| Detectar una reserva activa del mismo pasajero en una ruta | Confirmar la consulta, los filtros y la garantía disponible ante solicitudes concurrentes. |
-| Persistir una reserva confirmada después de descontar cupos | Acordar el flujo autorizado. Los requisitos indican que `POST /reservas` crea una reserva pendiente. |
-| Cancelar y registrar una penalización cuando corresponda | Acordar cómo persistir el cambio de estado junto con la penalización y cómo informar los conflictos. |
+| `obtenerReserva(reservaId)` | `Reserva` por ID. |
+| `consultarActivas(usuarioId, rutaId)` | `PaginaReservasActivas` con la primera página, límite 1 y filtro `activa`. |
+| `confirmarReserva(entrada)` | `{status: 201 \| 200, reserva}`. El 200 puede devolver un estado posterior. |
+| `consultarOperacion(idOperacion)` | `Reserva` actual. El 404 sigue siendo un error HTTP que no permite concluir rechazo definitivo. |
+| `cancelarReserva(reservaId, entrada)` | `Reserva` cancelada, incluido el resultado de una repetición idempotente. |
 
-También queda por confirmar qué rutas y métodos publicará el gateway para el CRUD propio, los scopes de lectura y escritura y los formatos de error definitivos. La implementación del CRUD corresponde a Daniel Gómez. Las reglas del MID corresponden a Daniel Barrera.
+```ts
+import { createGatewayClientFromEnv } from "./clients/gateway.client";
+import { createReservasCrudClient } from "./clients/reservas-crud.client";
+
+const gateway = createGatewayClientFromEnv();
+const reservas = createReservasCrudClient(gateway);
+```
+
+Las entradas inválidas producen `ZodError` antes de enviar solicitudes. Una respuesta exitosa incompatible produce `GatewayError` 502 con `kind: "incompatible"`. `GatewayError.kind` distingue errores HTTP, de transporte, de timeout y de respuesta incompatible. Los errores de negocio seguros conservan `codigo`, `mensaje` y `detalle` opcional. La conciliación se reconoce como 503 con UUID válido en `detalle.idOperacion`; se conserva el UUID recibido. La orquestación es responsable de generar y reutilizar el UUID, decidir reintentos explícitos y realizar conciliación o compensación. El cliente HTTP nunca reintenta escrituras automáticamente.
+
+La implementación toma como referencia el [contrato v0.2 del PR #78](https://github.com/Subete-UD/reservas-subete/blob/2b7d7a2bdeaea5e6c8618f402b08e02fa6af1468/README.md#3-descripción-de-las-apis). El OpenAPI y el CRUD integrados todavía no cubren estas operaciones internas ni `conductor_id`. Los nombres finales de scopes, el routing y la autorización del cliente MID siguen en [N18](https://github.com/Subete-UD/reservas-subete/issues/19). Los tests con gateway HTTP local comprueban solicitudes y errores del cliente. La integración real requiere esos acuerdos y las operaciones de Daniel Gómez. [N20](https://github.com/Subete-UD/reservas-subete/issues/21)
