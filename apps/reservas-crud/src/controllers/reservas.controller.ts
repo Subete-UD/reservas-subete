@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { RequestHandler, Response } from "express";
 import type { EstadoReserva } from "../models/estados";
 import { transicionPermitida } from "../models/estados";
-import { actualizarEstadoReserva, consultarReservaPorId, consultarReservas, crearReserva, eliminarReservaPendiente } from "../repositories/reservas.repository";
+import { actualizarEstadoReserva, cancelarReservaInterna, confirmarReservaInterna, consultarOperacionInterna, consultarReservaPorId, consultarReservas, crearReserva, eliminarReservaPendiente } from "../repositories/reservas.repository";
 import type { ActualizarEstadoReservaInput, CrearReservaInput, ListarReservasQueryInput, ReservaIdParamInput } from "../validators/reserva.validators";
 
 export interface ReservaSerializada {
@@ -162,3 +162,7 @@ export const eliminarReserva: RequestHandler = async (_req, res, next) => {
     next(error);
   }
 };
+
+export const confirmarInterna: RequestHandler = async (_req,res,next)=>{ try { const r=await confirmarReservaInterna((res.locals.validated as any).body); res.status(r.creada?201:200).json(serializarReserva(r.reserva!)); } catch(e){ if((e as any).code==="conflicto_idempotencia") return void res.status(409).json({codigo:"conflicto_idempotencia",mensaje:"Datos distintos para el UUID.",detalle:{}}); next(e); } };
+export const consultarOperacion: RequestHandler = async (req,res,next)=>{ try { const r=await consultarOperacionInterna(req.params.idOperacion); if(!r) return void res.status(404).json({codigo:"recurso_no_encontrado",mensaje:"La operación no existe.",detalle:{}}); res.json(serializarReserva(r)); } catch(e){next(e);} };
+export const cancelarInterna: RequestHandler = async (req,res,next)=>{ try { const r=await cancelarReservaInterna(req.params.id,(res.locals.validated as any).body); if(!r) return void res.status(404).json({codigo:"recurso_no_encontrado",mensaje:"La reserva no existe.",detalle:{}}); res.json(serializarReserva(r)); } catch(e){ const c=(e as any).code; if(c==="conflicto_idempotencia"||c==="reserva_ya_cancelada") return void res.status(409).json({codigo:c,mensaje:"La operación no es válida.",detalle:{}}); next(e);} };

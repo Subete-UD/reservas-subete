@@ -79,6 +79,9 @@ const costoSchema = z
   .min(0, "Debe ser mayor o igual a 0.")
   .max(MAX_COSTO, "Supera el costo máximo permitido.")
   .refine(tieneMaximoDosDecimales, "Debe tener máximo 2 decimales.");
+const uuidSchema = z.string().uuid("Debe ser un UUID válido.");
+export const confirmarReservaSchema = z.object({ idOperacion: uuidSchema, ruta_id: idSchema, pasajero_id: idSchema, conductor_id: idSchema, cupos: z.number().int().min(1).max(MAX_CUPOS), abordaje: textoUbicacionSchema, descenso: textoUbicacionSchema, costo: costoSchema }).strict();
+export const cancelarReservaSchema = z.object({ idOperacion: uuidSchema, penalizacion: costoSchema }).strict();
 
 export const crearReservaSchema = z
   .object({
@@ -141,3 +144,5 @@ export type CrearReservaInput = z.infer<typeof crearReservaSchema>;
 export type ActualizarEstadoReservaInput = z.infer<typeof actualizarEstadoReservaSchema>;
 export type ReservaIdParamInput = z.infer<typeof reservaIdParamSchema>;
 export type ListarReservasQueryInput = z.infer<typeof listarReservasQuerySchema>;
+export type ConfirmarReservaInput = z.infer<typeof confirmarReservaSchema>;
+export type CancelarReservaInput = z.infer<typeof cancelarReservaSchema>;

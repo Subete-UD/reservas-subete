@@ -233,3 +233,7 @@ El [issue #18](https://github.com/Subete-UD/reservas-subete/issues/18) queda abi
 La revalidación del 2026-11-26 mantuvo los resultados de auditoría. La evaluación registra por separado el hallazgo histórico de DG01 en el [PR #67](https://github.com/Subete-UD/reservas-subete/pull/67): el cambio revisado desactivaba la validación del servidor al habilitar TLS. El hallazgo corresponde a la configuración propuesta en ese PR y no al aviso de las dependencias.
 
 Al integrar DG01, main incorporó la validación del certificado con rejectUnauthorized: true. La evaluación de N17 conserva el alcance y los resultados de la fecha en que se realizó.
+## DG13 — Persistencia de operaciones internas
+
+Implementadas las rutas internas de confirmación, consulta por operación y cancelación con tabla `reserva_operaciones`, UUID único, comparación de payload normalizado y transacciones atómicas.
+
