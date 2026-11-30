@@ -23,7 +23,7 @@ Nicolás Ortiz lidera el Grupo C, coordina el trabajo de Daniel Gómez y Daniel 
 - Usa variables de entorno para configuración y credenciales. Mantén los secretos fuera de Git y de los mensajes.
 - Ejecuta compilación y pruebas después de cada implementación. Registra los resultados reales y menciona las verificaciones que no se ejecutaron.
 - Solicita autorización explícita antes de hacer commits, push, merges, cambios de rama o eliminar archivos.
-- Al completar una tarea, actualiza `docs/PROGRESS.md` e informa qué archivos cambiaste, qué pruebas ejecutaste y qué decisiones siguen pendientes.
+- Registra el avance, las pruebas y las decisiones pendientes de cada tarea en su propio archivo `docs/progress/<número-issue>-<tema>.md`. Reutiliza ese archivo para seguimientos del mismo issue. Reserva `docs/PROGRESS.md` para el índice y el historial compartido.
 
 ## Flujo Scrumban y revisión obligatoria
 

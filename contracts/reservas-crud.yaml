@@ -280,6 +280,7 @@ components:
         - id
         - ruta_id
         - pasajero_id
+        - conductor_id
         - cupos
         - abordaje
         - descenso
@@ -300,6 +301,10 @@ components:
         pasajero_id:
           type: string
           example: usr-12
+
+        conductor_id:
+          type: string
+          example: usr-34
 
         cupos:
           type: integer
@@ -346,6 +351,7 @@ components:
       required:
         - ruta_id
         - pasajero_id
+        - conductor_id
         - cupos
         - abordaje
         - descenso
@@ -364,6 +370,13 @@ components:
           maxLength: 100
           pattern: '^[^\s\x00-\x1f\x7f]+$'
           example: usr-12
+
+        conductor_id:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[^\s\x00-\x1f\x7f]+$'
+          example: usr-34
 
         cupos:
           type: integer

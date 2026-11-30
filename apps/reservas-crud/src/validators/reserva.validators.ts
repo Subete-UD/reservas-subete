@@ -84,6 +84,7 @@ export const crearReservaSchema = z
   .object({
     ruta_id: idSchema,
     pasajero_id: idSchema,
+    conductor_id: idSchema,
     cupos: z
       .number({ message: "Debe ser un número." })
       .int("Debe ser un entero.")
