@@ -6,6 +6,24 @@ export type { EstadoReserva } from "./estados";
 
 export type MontoDecimalBD = string | number;
 
+export function redondearMontoHalfUp(valor: MontoDecimalBD): string {
+  const texto = typeof valor === "number" ? valor.toString() : valor.trim();
+  if (!/^[-+]?\d+(?:\.\d+)?$/.test(texto)) {
+    throw new Error(`Monto inválido: ${String(valor)}.`);
+  }
+
+  const negativo = texto.startsWith("-");
+  const absoluto = texto.replace(/^[-+]/, "");
+  const [entero, decimales = ""] = absoluto.split(".");
+  const centavos = decimales.padEnd(2, "0").slice(0, 2);
+  const tercerDecimal = decimales[2] ?? "0";
+  let unidades = BigInt(entero) * 100n + BigInt(centavos);
+  if (tercerDecimal >= "5") unidades += 1n;
+
+  const signo = negativo && unidades !== 0n ? "-" : "";
+  return `${signo}${unidades / 100n}.${(unidades % 100n).toString().padStart(2, "0")}`;
+}
+
 export interface ReservaAttributes {
   id: string;
   ruta_id: string;

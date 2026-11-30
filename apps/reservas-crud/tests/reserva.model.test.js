@@ -24,6 +24,15 @@ function getterDe(campo) {
 }
 
 describe("Modelo Reserva de reservas-crud", () => {
+  test("redondea montos con HALF_UP a dos decimales", () => {
+    const { modulo } = cargarModelo();
+
+    expect(modulo.redondearMontoHalfUp("1.004")).toBe("1.00");
+    expect(modulo.redondearMontoHalfUp("1.005")).toBe("1.01");
+    expect(modulo.redondearMontoHalfUp("10.999")).toBe("11.00");
+    expect(modulo.redondearMontoHalfUp("0.005")).toBe("0.01");
+  });
+
   test("usa la conexión Sequelize existente sobre la tabla reservas", () => {
     const { modulo, definicion } = cargarModelo();
     const [nombre, , opciones] = definicion;
