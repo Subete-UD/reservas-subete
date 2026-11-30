@@ -4,6 +4,7 @@ import type { ActualizacionCupos, Ruta } from "../clients/rutas.client";
 import type { PuntajeReputacion } from "../clients/reputacion.client";
 import { ErrorNegocio } from "../errors/errores";
 import type { SolicitudReserva } from "../validators/reserva.validators";
+import { distanciaTrazadoMetros, metrosAKilometros } from "./distancia-tramo";
 
 export type EstadoReserva = "pendiente" | "confirmada" | "cancelada" | "completada";
 
@@ -138,14 +139,25 @@ async function obtenerRutaDisponible(
 }
 
 function calcularDesglose(ruta: Ruta, cupos: number): DesgloseCosto {
+  const distanciaTotalMetros = distanciaTrazadoMetros(ruta.trazado.coordinates);
+  const distanciaTotal = metrosAKilometros(distanciaTotalMetros);
+  const distanciaTramo = distanciaTotal;
+  const costoCalculado =
+    distanciaTotalMetros > 0
+      ? redondearMonto((ruta.precioTotal * cupos) / ruta.cuposTotales)
+      : 0;
+
   return {
     precioTotalRuta: ruta.precioTotal,
-    distanciaTramo: 0,
-    distanciaTotal: 0,
+    distanciaTramo,
+    distanciaTotal,
     cuposTotales: ruta.cuposTotales,
     cuposReservados: cupos,
-    costoCalculado: 0,
-    metodoDistancia: "pendiente_acuerdo"
+    costoCalculado,
+    metodoDistancia:
+      distanciaTotalMetros > 0
+        ? "longitud_trazado_completo"
+        : "trazado_sin_longitud"
   };
 }
 

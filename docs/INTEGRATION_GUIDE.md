@@ -136,6 +136,14 @@ export function identificarError(error: unknown) {
 }
 ```
 
+## Cálculo de distancia y costo
+
+[distancia-tramo.ts](../apps/reservas-mid/src/services/distancia-tramo.ts) calcula la longitud geodésica de un `LineString` con la fórmula de Haversine sobre pares `[longitud, latitud]`. Usa un radio terrestre de `6_371_000` metros y redondea la distancia publicada al metro antes de convertirla a kilómetros, por lo que `distanciaTramo` y `distanciaTotal` tienen hasta tres decimales.
+
+El contrato de Rutas solo expone puntos con nombre para `origen` y `destino`; no hay puntos para las paradas intermedias ni una operación que calcule una distancia por nombres. Por eso, mientras se mantenga esa limitación, el MID aproxima el tramo a la longitud completa del trazado. `abordaje` y `descenso` se conservan como texto informativo y no se usan para el cálculo.
+
+El costo se obtiene con `precioTotalRuta * (distanciaTramo / distanciaTotal) / cuposTotales * cuposReservados` y se redondea a dos decimales. Como `distanciaTramo` y `distanciaTotal` son iguales en la aproximación actual, la operación equivale a repartir `precioTotalRuta` entre `cuposTotales` y multiplicar por los cupos reservados. Si el trazado mide cero, el MID devuelve distancias y costo en cero, con `metodoDistancia: "trazado_sin_longitud"`, para evitar una división por cero. El método normal se publica como `longitud_trazado_completo`.
+
 ## Cliente de Reputación
 
 [reputacion.client.ts](../apps/reservas-mid/src/clients/reputacion.client.ts) exporta `createReputacionClient(gateway: GatewayTransport)` y el tipo `PuntajeReputacion`. Usa las variables de la instancia de gateway inyectada y carece de configuración propia.

@@ -51,9 +51,10 @@ paths:
         Si falla la creación de la reserva después de descontar los cupos,
         debe ejecutar una compensación devolviendo los cupos a la ruta.
 
-        Quedan por acordar la semántica de la actualización de varios cupos,
-        el método de cálculo de distancia y la operación del CRUD que usará el MID
-        para persistir una reserva confirmada.
+        El costo se calcula con la longitud geodésica del trazado completo como
+        aproximación del tramo. La semántica de la actualización de varios cupos
+        y la operación del CRUD que usará el MID para persistir una reserva
+        confirmada siguen pendientes.
       requestBody:
         required: true
         description: Identificadores y datos del tramo para el que se solicitan cupos.
@@ -236,7 +237,7 @@ components:
   schemas:
     SolicitudReserva:
       type: object
-      description: Datos para solicitar cupos de una ruta. La representación geográfica definitiva de abordaje y descenso queda pendiente.
+      description: Datos para solicitar cupos de una ruta. El costo se aproxima con la longitud del trazado completo porque Rutas no expone puntos para paradas intermedias.
       required:
         - rutaId
         - pasajeroId
@@ -256,9 +257,11 @@ components:
           example: 1
         abordaje:
           type: string
+          description: Texto informativo de la parada de abordaje. No se usa para calcular la distancia mientras Rutas no exponga sus puntos.
           example: Universidad
         descenso:
           type: string
+          description: Texto informativo de la parada de descenso. No se usa para calcular la distancia mientras Rutas no exponga sus puntos.
           example: Chapinero
 
     ReservaConfirmada:
@@ -336,18 +339,19 @@ components:
         - cuposTotales
         - cuposReservados
         - costoCalculado
+        - metodoDistancia
       properties:
         precioTotalRuta:
           type: number
           example: 12000
         distanciaTramo:
           type: number
-          description: Distancia estimada entre abordaje y descenso.
-          example: 4.5
+          description: Distancia usada para el cálculo, en kilómetros con hasta tres decimales. Por ahora se aproxima a la longitud del trazado completo.
+          example: 5.56
         distanciaTotal:
           type: number
-          description: Distancia total del trazado de la ruta.
-          example: 13.5
+          description: Longitud geodésica acumulada del LineString, en kilómetros con hasta tres decimales.
+          example: 5.56
         cuposTotales:
           type: integer
           example: 3
@@ -356,11 +360,12 @@ components:
           example: 1
         costoCalculado:
           type: number
-          example: 1333.33
+          description: Resultado de precioTotalRuta * (distanciaTramo / distanciaTotal) / cuposTotales * cuposReservados, redondeado a dos decimales. Vale 0 si el trazado no tiene longitud.
+          example: 2000
         metodoDistancia:
           type: string
-          description: Método para estimar la distancia del tramo. El valor mostrado es ilustrativo y el método definitivo está pendiente de acuerdo con el Grupo A.
-          example: proporcion_puntos_trazado
+          description: Identifica la aproximación usada. longitud_trazado_completo aplica cuando el LineString tiene longitud; trazado_sin_longitud aplica cuando mide cero.
+          example: longitud_trazado_completo
 
     ResultadoCancelacion:
       type: object
