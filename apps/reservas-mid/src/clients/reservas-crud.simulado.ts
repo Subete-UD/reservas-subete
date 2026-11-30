@@ -9,6 +9,7 @@ export function crearClienteReservasCrudSimulado(
   reservasIniciales: Reserva[] = []
 ): ClienteReservasCrud {
   const reservas = new Map<string, Reserva>();
+  const operaciones = new Map<string, string>();
   for (const reserva of reservasIniciales) {
     reservas.set(reserva.id, { ...reserva });
   }
@@ -32,6 +33,7 @@ export function crearClienteReservasCrudSimulado(
       };
       consecutivo += 1;
       reservas.set(reserva.id, reserva);
+      operaciones.set(reserva.id, datos.idOperacion);
       return reserva;
     },
 
@@ -40,7 +42,17 @@ export function crearClienteReservasCrudSimulado(
       return reserva ? { ...reserva } : undefined;
     },
 
-    async cancelarReserva(id, penalizacion) {
+    async consultarOperacion(idOperacion) {
+      for (const [reservaId, operacion] of operaciones) {
+        if (operacion === idOperacion) {
+          const reserva = reservas.get(reservaId);
+          return reserva ? { ...reserva } : undefined;
+        }
+      }
+      return undefined;
+    },
+
+    async cancelarReserva(id, penalizacion, idOperacion) {
       const reserva = reservas.get(id);
       if (!reserva) {
         throw new ErrorNegocio(404, "reserva_no_encontrada", "No se encontró la reserva solicitada.");
@@ -51,6 +63,7 @@ export function crearClienteReservasCrudSimulado(
 
       const cancelada: Reserva = { ...reserva, estado: "cancelada", penalizacion };
       reservas.set(id, cancelada);
+      operaciones.set(id, idOperacion);
       return cancelada;
     }
   };
