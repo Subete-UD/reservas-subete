@@ -1,8 +1,11 @@
 import { Router } from "express";
-import { listarReservas } from "../controllers/reservas.controller";
-import { validarConsulta } from "../middlewares/validation.middleware";
-import { listarReservasQuerySchema } from "../validators/reserva.validators";
+import { actualizarEstado, crearReservaPendiente, listarReservas, obtenerReservaPorId } from "../controllers/reservas.controller";
+import { validarCuerpo, validarConsulta, validarParametros } from "../middlewares/validation.middleware";
+import { actualizarEstadoReservaSchema, crearReservaSchema, listarReservasQuerySchema, reservaIdParamSchema } from "../validators/reserva.validators";
 
 export const reservasRouter = Router();
 
 reservasRouter.get("/", validarConsulta(listarReservasQuerySchema), listarReservas);
+reservasRouter.get("/:id", validarParametros(reservaIdParamSchema), obtenerReservaPorId);
+reservasRouter.post("/", validarCuerpo(crearReservaSchema), crearReservaPendiente);
+reservasRouter.patch("/:id/estado", validarParametros(reservaIdParamSchema), validarCuerpo(actualizarEstadoReservaSchema), actualizarEstado);

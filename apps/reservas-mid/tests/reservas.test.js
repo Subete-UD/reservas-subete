@@ -1,5 +1,7 @@
 const request = require("supertest");
-const app = require("../dist/app").default;
+const { createApp, default: appSinSimuladores } = require("../dist/app");
+const { crearServiciosReservasSimulados } = require("../dist/config/servicios");
+const app = createApp(undefined, crearServiciosReservasSimulados());
 
 const secret = "secreto-ficticio-de-pruebas";
 let consecutivo = 0;
@@ -40,6 +42,20 @@ describe("Rutas MID de reservas", () => {
     } else {
       process.env.GATEWAY_INTERNAL_SECRET = secretoOriginal;
     }
+  });
+
+  test("el arranque normal rechaza operaciones válidas sin servicios reales", async () => {
+    const reserva = await request(appSinSimuladores)
+      .post("/reservas/reservar-cupo")
+      .set("x-gateway-secret", secret)
+      .send(solicitudValida())
+      .expect(503);
+    const cancelacion = await request(appSinSimuladores)
+      .post("/reservas/res-1/cancelar")
+      .set("x-gateway-secret", secret)
+      .expect(503);
+    expect(reserva.body.codigo).toBe("servicio_no_disponible");
+    expect(cancelacion.body.codigo).toBe("servicio_no_disponible");
   });
 
   test("reserva cupos con la estructura de respuesta acordada", async () => {
