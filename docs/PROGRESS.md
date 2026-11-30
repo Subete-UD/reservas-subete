@@ -242,3 +242,15 @@ Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas c
 **Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 326 de 326 pruebas (121 en `reservas-crud` y 205 en `reservas-mid`, con 6 nuevas de DB03). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
 
 **Pendientes**: revisión/aprobación del PR, verificación de N18, concurrencia sobre cupos, notificación de reasignación y cierre del issue solo con evidencia verificable.
+
+## DB04 - Validación de reputación (issue #48)
+
+- Rama `feature/48-DB04-validacion-de-reputacion` creada desde `origin/feature/47-DB03-validacion-de-ruta-y-disponibilidad`. `origin/main` ya estaba incluido y no generó merge adicional.
+- La regla ya estaba implementada en `src/services/reservas.service.ts`: después de validar la ruta, `obtenerPuntaje(pasajeroId)` bloquea con `403 usuario_bloqueado` cuando la insignia es `en_observacion`. DB04 no duplica la regla ni introduce bloqueos por puntaje ni `tasaCancelacion`.
+- El 404 de Reputación se propaga tal cual como dependencia, sin convertirlo en `pasajero_no_encontrado`. Las respuestas 502 incompatibles y 503 también se propagan, conforme a `docs/INTEGRATION_GUIDE.md`.
+- `tests/reservas-db04.test.js` añade 7 pruebas HTTP: 403 exacta para `en_observacion` sin consultar activas ni descontar cupos, orden Ruta antes que Reputación, continuidad de la reserva para `nuevo`, `confiable` y `regular`, y propagación de 404, 502 y 503.
+- No se modificaron los contratos OpenAPI ni `docs/INTEGRATION_GUIDE.md`. No se acredita conectividad ni scopes reales del gateway.
+
+**Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 333 de 333 pruebas (121 en `reservas-crud` y 212 en `reservas-mid`, con 7 nuevas de DB04). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
+
+**Pendientes**: revisión/aprobación del PR, verificación de N18, concurrencia sobre cupos, notificación de reasignación y cierre del issue solo con evidencia verificable.
