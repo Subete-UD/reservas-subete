@@ -15,8 +15,8 @@ const ORDEN_RESERVAS: Order = [
   ["id", "ASC"]
 ];
 
-export function construirWhereReservas(consulta: ListarReservasQueryInput): Record<string, string> {
-  const where: Record<string, string> = {};
+export function construirWhereReservas(consulta: ListarReservasQueryInput): Record<string, unknown> {
+  const where: Record<string, unknown> = {};
 
   if (consulta.usuarioId !== undefined) {
     where.pasajero_id = consulta.usuarioId;
@@ -26,6 +26,9 @@ export function construirWhereReservas(consulta: ListarReservasQueryInput): Reco
   }
   if (consulta.estado !== undefined) {
     where.estado = consulta.estado;
+  }
+  if (consulta.activa === true) {
+    where.estado = ["pendiente", "confirmada"];
   }
 
   return where;
