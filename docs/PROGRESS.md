@@ -266,3 +266,15 @@ Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas c
 **Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 339 de 339 pruebas (121 en `reservas-crud` y 218 en `reservas-mid`, con 6 nuevas de DB05). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
 
 **Pendientes**: DG11 para la garantía concurrente en PostgreSQL, revisión/aprobación del PR, verificación de N18, notificación de reasignación y cierre del issue solo con evidencia verificable.
+
+## DB06 - Descuento de cupos (issue #50)
+
+- Rama `feature/50-DB06-descuento-de-cupos` creada desde `origin/feature/49-DB05-deteccion-de-reservas-duplicadas`. `origin/main` avanzó y se fusionó en `0ca56cf`; el conflicto de `docs/PROGRESS.md` se resolvió conservando DB01–DB05 y la verificación actualizada de N20.
+- `src/services/reservas.service.ts` genera el UUID antes de descontar y clasifica el fallo de `PATCH /rutas/{id}/cupos`. Los rechazos definitivos, incluido `409 sin_cupos`, conservan el error original; si ya hubo cupos confirmados, se compensan con `delta: 1`.
+- Una respuesta 502 incompatible, de transporte o timeout se considera incierta: no se devuelven cupos, no se crea la reserva y se responde `503 operacion_pendiente_conciliacion` con `detalle.idOperacion`. No se acredita que A pueda conciliar ese UUID; la idempotencia de cupos permanece en N18.
+- `tests/reservas-db06.test.js` añade 6 pruebas HTTP con un solo cupo por caso: 409 `sin_cupos`, refund del cupo ante rechazo definitivo posterior, tres variantes inciertas sin compensación ni creación, y descuento correcto con el UUID enviado al CRUD. El acuerdo de Rutas para varios cupos sigue pendiente.
+- No se modificaron los contratos OpenAPI, `README.md` ni `docs/INTEGRATION_GUIDE.md`. No se acredita conectividad ni scopes reales del gateway.
+
+**Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 345 de 345 pruebas (121 en `reservas-crud` y 224 en `reservas-mid`, con 6 nuevas de DB06). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
+
+**Pendientes**: N18 para la idempotencia y conciliación de cupos con A, acuerdo de Rutas para varios cupos, revisión/aprobación del PR y cierre del issue solo con evidencia verificable.
