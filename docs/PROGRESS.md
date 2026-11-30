@@ -215,3 +215,7 @@ Compilación correcta, 273 pruebas aprobadas (121 CRUD y 152 MID), Redocly sin e
 El MID incorpora cinco operaciones del CRUD a través del gateway: detalle, primera página de activas, persistencia confirmada, consulta de operación y cancelación interna. La validación exige un conductor en toda Reserva. Se conserva el UUID suministrado. El transporte distingue 201/200, conserva errores seguros y separa HTTP, fallo de red, timeout y respuesta incompatible. Las escrituras se envían una vez por invocación.
 
 Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas con un gateway HTTP simulado. La suite no acredita conectividad ni autorización en el clúster. La rama toma como referencia el contrato de N19 del PR #78 en 2b7d7a2. N19 ya está integrado en main. Quedan pendientes los acuerdos de N18 y la disponibilidad de las operaciones v0.2 del CRUD.
+## DG14 — Pruebas automatizadas del CRUD
+
+El CRUD cuenta con suites automatizadas para listado, detalle, creación, transiciones, eliminación, validadores, errores, gateway, modelo, migraciones, unicidad y semillas. La ejecución local en este entorno quedó limitada por `EACCES` al abrir puertos efímeros; la compilación sí pasa y CI debe ejecutar la matriz completa.
+
