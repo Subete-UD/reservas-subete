@@ -254,3 +254,15 @@ Verificación local: compilación y 301 pruebas aprobadas, incluidas 28 nuevas c
 **Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 333 de 333 pruebas (121 en `reservas-crud` y 212 en `reservas-mid`, con 7 nuevas de DB04). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
 
 **Pendientes**: revisión/aprobación del PR, verificación de N18, concurrencia sobre cupos, notificación de reasignación y cierre del issue solo con evidencia verificable.
+
+## DB05 - Detección de reservas duplicadas (issue #49)
+
+- Rama `feature/49-DB05-deteccion-de-reservas-duplicadas` creada desde `origin/feature/48-DB04-validacion-de-reputacion`. `origin/main` ya estaba incluido y no generó merge adicional.
+- La regla ya estaba implementada en `src/services/reservas.service.ts`: tras validar ruta y reputación, `listarActivas({ usuarioId, rutaId })` consulta las activas antes de descontar cupos; cualquier elemento devuelto responde `409 reserva_duplicada`. DB05 no duplica la regla ni inventa una garantía de PostgreSQL.
+- Solo un 200 con `data` vacía, traducido por el adaptador N20 a lista vacía, permite continuar. Los errores 503, 502 incompatible y cualquier otra excepción de la consulta se propagan sin descontar cupos ni crear la reserva.
+- `tests/reservas-db05.test.js` añade 6 pruebas HTTP: activas `pendiente` y `confirmada`, orden Reputación → activas → cupos → creación, propagación de 503 y 502, y 500 controlado ante excepción genérica.
+- La garantía concurrente pasajero–ruta sigue dependiendo de DG11 (#38), que continúa abierto y es responsabilidad de Daniel Gómez. No se modificó el CRUD, los contratos OpenAPI, `README.md` ni `docs/INTEGRATION_GUIDE.md`. No se acredita conectividad ni scopes reales del gateway.
+
+**Conteos reales**: `npm run build` terminó con código 0 en ambos workspaces. `npm test` aprobó 339 de 339 pruebas (121 en `reservas-crud` y 218 en `reservas-mid`, con 6 nuevas de DB05). `git diff --check` terminó sin errores. No hay script `lint` de código. No se ejecutaron Redocly, Docker ni pruebas de integración reales.
+
+**Pendientes**: DG11 para la garantía concurrente en PostgreSQL, revisión/aprobación del PR, verificación de N18, notificación de reasignación y cierre del issue solo con evidencia verificable.
