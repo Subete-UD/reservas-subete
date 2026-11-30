@@ -4,13 +4,12 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -39,6 +38,9 @@ jobs:
 
       - name: Ejecutar pruebas
         run: npm test
+
+      - name: Verificar las plantillas de ejecución de CD
+        run: node --test .github/scripts/prepare-job-template.test.cjs
 
       - name: Validar contratos OpenAPI
         run: npx --yes @redocly/cli@2.82.0 lint --extends minimal contracts/reservas-crud.yaml contracts/reservas-mid.yaml
