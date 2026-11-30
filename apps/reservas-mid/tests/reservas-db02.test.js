@@ -383,12 +383,7 @@ describe("DB02 - fábrica según configuración del gateway", () => {
     expect(confirmacion.body.idOperacion).toMatch(UUID);
   });
 
-  test("sin configuración de gateway mantiene el modo simulado", async () => {
-    const servicios = crearServiciosReservasDesdeEnv({});
-
-    const resultado = await servicios.reservarCupo(solicitud({ rutaId: "ruta-sin-gateway" }));
-
-    expect(resultado.reserva.estado).toBe("confirmada");
-    expect(solicitudes).toHaveLength(0);
+  test("sin configuración de gateway no recurre al simulador", () => {
+    expect(() => crearServiciosReservasDesdeEnv({})).toThrow("configuración del gateway");
   });
 });
