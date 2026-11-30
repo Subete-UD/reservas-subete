@@ -35,10 +35,10 @@ test.each(["2026-11-21T06:30Z", "2026-11-21T01:30:00-0500"])(
   }
 );
 
-test.each([[-1, "llena", 0], [1, "abierta", 1]])(
-  "envía delta %i por PATCH y valida el resultado provisional",
+test.each([[-1, "llena", 0], [1, "abierta", 1], [-6, "llena", 0], [6, "abierta", 6]])(
+  "envía delta %i por PATCH y valida la ruta completa antes de devolver la disponibilidad",
   async (delta, estado, cuposDisponibles) => {
-    request.mockResolvedValue({ estado, cuposDisponibles });
+    request.mockResolvedValue({ ...ruta, cuposTotales: 6, estado, cuposDisponibles });
     await expect(client.actualizarCupos("ruta-0001", delta)).resolves.toEqual({
       estado, cuposDisponibles
     });
@@ -56,7 +56,7 @@ test.each(["", "  ", "..", "ruta/a", "ruta\\a", "%2e%2e", "ruta\n", "\uD800", 1]
   }
 );
 
-test.each([0, -2, 2, 1.5, "1", NaN])("rechaza el delta provisional no admitido (%p)", async (delta) => {
+test.each([0, -7, 7, 1.5, "1", NaN])("rechaza el delta no admitido (%p)", async (delta) => {
   await expect(client.actualizarCupos(ruta.id, delta)).rejects.toBeInstanceOf(ZodError);
   expect(request).not.toHaveBeenCalled();
 });
@@ -79,6 +79,7 @@ test.each([
   { cuposDisponibles: 4 },
   { cuposTotales: 7 },
   { precioTotal: -1 },
+  { precioTotal: 12000.5 },
   { salida: "2026-11-21T06:30:00" },
   { origen: { nombre: "Origen", punto: { type: "Point", coordinates: [40, -120] } } },
   { destino: { nombre: "Destino", punto: { type: "LineString", coordinates: [-74, 4] } } },
@@ -92,7 +93,7 @@ test.each([
 });
 
 test("rechaza el éxito incompatible de PATCH sin repetir la escritura", async () => {
-  request.mockResolvedValue({ estado: "llena" });
+  request.mockResolvedValue({ estado: "llena", cuposDisponibles: 0 });
   await expect(client.actualizarCupos(ruta.id, -1)).rejects.toMatchObject({
     status: 502, codigo: "respuesta_dependencia_incompatible"
   });
@@ -107,9 +108,9 @@ test("conserva el 404 del gateway en la consulta y al actualizar cupos", async (
   expect(request).toHaveBeenCalledTimes(2);
 });
 
-test("preserva 409 sin_cupos y no repite PATCH", async () => {
+test.each(["sin_cupos", "cupos_excedidos", "ruta_cerrada"])("preserva 409 %s y no repite PATCH", async (codigo) => {
   const error = new GatewayError(409, "request", {
-    codigo: "sin_cupos", mensaje: "No hay cupos.", detalle: { disponibles: 0 }
+    codigo, mensaje: "El ajuste no cumple una condición de inventario.", detalle: { rutaId: ruta.id }
   });
   request.mockRejectedValue(error);
   await expect(client.actualizarCupos(ruta.id, -1)).rejects.toBe(error);
