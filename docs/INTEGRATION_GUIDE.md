@@ -1,5 +1,7 @@
 # Guía de integración del Grupo C
 
+Para la sesión con servicios desplegados, consulta la [matriz de verificación de N25](progress/26-n25-integracion-gateway.md) con los permisos, fixtures y evidencias que requiere cada caso.
+
 Los ejemplos de TypeScript usan imports relativos a `apps/reservas-mid/src/`. Las fábricas que terminan en `FromEnv` leen `process.env` por defecto. Carga la configuración antes de llamarlas, como hacen los puntos de entrada con `dotenv`.
 
 ## Requisitos confirmados y acuerdos provisionales
