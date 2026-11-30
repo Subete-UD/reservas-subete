@@ -155,11 +155,11 @@ paths:
         Consulta las condiciones climáticas previstas para la salida
         del viaje mediante Open-Meteo.
 
-        El MID obtiene la reserva y los datos de la ruta a través del gateway
-        y consulta Open-Meteo directamente. El cliente selecciona la hora UTC
-        que contiene la salida y requiere datos completos de esa hora.
-        El cliente de clima está disponible. La integración de esta operación
-        con los CRUD de Reservas y Rutas queda pendiente.
+        El MID consulta la reserva v0.2 y su ruta mediante el gateway. Consulta
+        Open-Meteo directamente con las coordenadas GeoJSON del origen de la ruta
+        en orden longitud, latitud, y la salida de la ruta con su zona explícita.
+        El cliente selecciona la hora UTC que contiene la salida y requiere datos
+        completos de esa hora. La respuesta conserva la salida original de la ruta.
 
         Plan de degradación:
         - Plazo por intento y plazo total acotados.
@@ -180,11 +180,36 @@ paths:
               schema:
                 $ref: '#/components/schemas/ConsultaClima'
 
+        '400':
+          description: Identificador de reserva inválido.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
         '404':
-          $ref: '#/components/responses/ErrorResponse'
+          description: La reserva o su ruta no existe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+        '502':
+          description: El CRUD de Reservas o Rutas devolvió una respuesta incompatible.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
         '503':
-          description: No fue posible consultar la información de la ruta.
+          description: No fue posible consultar la reserva o su ruta mediante el gateway.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+        '500':
+          description: Error interno inesperado del MID.
           content:
             application/json:
               schema:

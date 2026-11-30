@@ -66,7 +66,7 @@ function crearEscenario(overrides = {}) {
     ...overrides.reservasCrud
   };
   const servicios = crearServiciosReservas({ rutas, reputacion, reservasCrud });
-  return { app: createApp({ servicios }), rutas, reputacion, reservasCrud };
+  return { app: createApp(undefined, servicios), rutas, reputacion, reservasCrud };
 }
 
 function reservar(app, datos = solicitud()) {
