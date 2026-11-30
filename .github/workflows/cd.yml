@@ -1,8 +1,9 @@
 name: CD Reservas
 
 on:
-  push:
+  pull_request:
     branches: [main]
+    types: [closed]
 
 permissions:
   contents: read
@@ -15,9 +16,10 @@ jobs:
   deploy:
     name: Publicar, migrar, desplegar y verificar
     if: >-
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/main' &&
-      !github.event.deleted &&
+      github.event_name == 'pull_request' &&
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.base.ref == 'main' &&
       vars.RESERVAS_CD_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -26,7 +28,7 @@ jobs:
       contents: read
       id-token: write
     env:
-      RELEASE_SHA: ${{ github.sha }}
+      RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
       AZURE_RESOURCE_GROUP: subete_gr
       AZURE_ACR: acrsubetereservas
       AZURE_ACR_LOGIN_SERVER: acrsubetereservas.azurecr.io
@@ -37,10 +39,10 @@ jobs:
       AZURE_CONTAINER_APPS_ENVIRONMENT: cae-subete-reservas
       AZURE_CORE_OUTPUT: none
     steps:
-      - name: Obtener el commit publicado en main
+      - name: Obtener el commit fusionado
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
           persist-credentials: false
 
       - name: Autenticar en Azure por OIDC
