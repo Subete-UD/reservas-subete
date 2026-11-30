@@ -1,5 +1,6 @@
 import type { Order } from "sequelize";
 import { Reserva, type ReservaCreationAttributes } from "../models/Reserva";
+import type { EstadoReserva } from "../models/estados";
 import type { ListarReservasQueryInput } from "../validators/reserva.validators";
 
 type FilaReserva = InstanceType<typeof Reserva>;
@@ -41,6 +42,16 @@ export async function consultarReservas(consulta: ListarReservasQueryInput): Pro
   return { rows, total: count };
 }
 
+export async function consultarReservaPorId(id: string): Promise<FilaReserva | null> {
+  return Reserva.findByPk(id);
+}
+
 export async function crearReserva(atributos: ReservaCreationAttributes): Promise<FilaReserva> {
   return Reserva.create({ ...atributos, estado: "pendiente" });
+}
+
+export async function actualizarEstadoReserva(id: string, estado: EstadoReserva): Promise<FilaReserva | null> {
+  const reserva = await Reserva.findByPk(id);
+  if (reserva === null) return null;
+  return reserva.update({ estado });
 }
