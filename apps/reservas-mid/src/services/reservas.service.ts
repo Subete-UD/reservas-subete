@@ -106,12 +106,17 @@ function esOperacionPendiente(error: unknown): boolean {
     error.codigo === "operacion_pendiente_conciliacion";
 }
 
-function esDescuentoIncierta(error: unknown): boolean {
+function esResultadoIncierto(error: unknown): boolean {
   return error instanceof GatewayError &&
     (error.status === 502 ||
       error.kind === "incompatible" ||
       error.kind === "transport" ||
       error.kind === "timeout");
+}
+
+interface ResultadoDevolucion {
+  devueltos: number;
+  incierto: boolean;
 }
 
 async function obtenerRutaDisponible(
@@ -172,17 +177,20 @@ export function crearServiciosReservas(
   const ahora = dependencias.ahora ?? (() => new Date());
   const minutosCancelacionTardia = dependencias.minutosCancelacionTardia ?? 60;
 
-  async function devolverCupos(rutaId: string, cantidad: number): Promise<number> {
+  async function devolverCupos(rutaId: string, cantidad: number): Promise<ResultadoDevolucion> {
     let devueltos = 0;
+    let incierto = false;
     for (let indice = 0; indice < cantidad; indice += 1) {
       try {
         await dependencias.rutas.actualizarCupos(rutaId, 1);
         devueltos += 1;
-      } catch {
-        continue;
+      } catch (error) {
+        if (esResultadoIncierto(error)) {
+          incierto = true;
+        }
       }
     }
-    return devueltos;
+    return { devueltos, incierto };
   }
 
   async function reservarCupo(solicitud: SolicitudReserva): Promise<ReservaConfirmada> {
@@ -208,7 +216,7 @@ export function crearServiciosReservas(
         try {
           await dependencias.rutas.actualizarCupos(solicitud.rutaId, -1);
         } catch (error) {
-          if (esDescuentoIncierta(error)) {
+          if (esResultadoIncierto(error)) {
             throw new ErrorNegocio(
               503,
               "operacion_pendiente_conciliacion",
@@ -240,13 +248,20 @@ export function crearServiciosReservas(
       };
     } catch (error) {
       if (esOperacionPendiente(error)) throw error;
-      const devueltos = await devolverCupos(solicitud.rutaId, cuposDescontados);
-      if (devueltos < cuposDescontados) {
+      const devolucion = await devolverCupos(solicitud.rutaId, cuposDescontados);
+      if (devolucion.devueltos < cuposDescontados) {
         throw new ErrorNegocio(
           503,
           "compensacion_fallida",
-          "No fue posible devolver todos los cupos descontados.",
-          { cuposNoDevueltos: cuposDescontados - devueltos }
+          devolucion.incierto
+            ? "No fue posible confirmar la devolución de todos los cupos descontados."
+            : "No fue posible devolver todos los cupos descontados.",
+          {
+            idOperacion,
+            cuposDevueltos: devolucion.devueltos,
+            cuposNoDevueltos: cuposDescontados - devolucion.devueltos,
+            ...(devolucion.incierto ? { resultadoIncierto: true } : {})
+          }
         );
       }
       throw error;
@@ -269,13 +284,13 @@ export function crearServiciosReservas(
 
     const idOperacion = reserva.idOperacion ?? randomUUID();
     await dependencias.reservasCrud.cancelarReserva(id, penalizacion, idOperacion);
-    const devueltos = await devolverCupos(reserva.ruta_id, reserva.cupos);
-    if (devueltos < reserva.cupos) {
+    const devolucion = await devolverCupos(reserva.ruta_id, reserva.cupos);
+    if (devolucion.devueltos < reserva.cupos) {
       throw new ErrorNegocio(
         503,
         "compensacion_fallida",
         "La reserva se canceló pero no fue posible devolver todos los cupos.",
-        { cuposNoDevueltos: reserva.cupos - devueltos }
+        { cuposNoDevueltos: reserva.cupos - devolucion.devueltos }
       );
     }
 
@@ -284,7 +299,7 @@ export function crearServiciosReservas(
       reservaId: id,
       estado: "cancelada",
       penalizacion,
-      cuposLiberados: devueltos,
+      cuposLiberados: devolucion.devueltos,
       cancelacionTardia
     };
   }
