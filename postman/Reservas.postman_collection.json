@@ -1,0 +1,247 @@
+{
+  "info": {
+    "_postman_id": "45ff2610-7f6d-44a7-8242-0fc0e21f5f75",
+    "name": "Súbete - Reservas CRUD y MID",
+    "description": "Colección de las rutas HTTP implementadas por Reservas CRUD y Reservas MID. Las URL iniciales apuntan a los servicios locales; configura gatewaySecret con el valor local de GATEWAY_INTERNAL_SECRET. Los ejemplos de ruta y pasajero deben existir en los servicios conectados para que las operaciones de negocio terminen correctamente. Las rutas CRUD de confirmación, consulta de operación y cancelación son internas.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "crudUrl", "value": "http://localhost:3001", "type": "string" },
+    { "key": "midUrl", "value": "http://localhost:3002", "type": "string" },
+    { "key": "gatewaySecret", "value": "", "type": "string" },
+    { "key": "reservaId", "value": "res-demo-01", "type": "string" },
+    { "key": "idOperacion", "value": "72542fe8-06c9-4bf1-9c9b-e6efeb0976fa", "type": "string" },
+    { "key": "idOperacionCancelacion", "value": "14f9a94f-85b1-42ae-8bad-b7f3676d2781", "type": "string" },
+    { "key": "rutaId", "value": "ruta-0001", "type": "string" },
+    { "key": "pasajeroId", "value": "usr-12", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Reservas CRUD",
+      "item": [
+        {
+          "name": "Health CRUD",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{crudUrl}}/health",
+            "description": "Verifica disponibilidad. No requiere la cabecera interna."
+          }
+        },
+        {
+          "name": "Listar reservas",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "url": {
+              "raw": "{{crudUrl}}/reservas?page=1&limit=10",
+              "host": ["{{crudUrl}}"],
+              "path": ["reservas"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "limit", "value": "10" }
+              ]
+            },
+            "description": "Lista todas las reservas con paginación. Añade usuarioId, rutaId o estado como query params para filtrar."
+          }
+        },
+        {
+          "name": "Crear reserva pendiente",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ruta_id\": \"{{rutaId}}\",\n  \"pasajero_id\": \"{{pasajeroId}}\",\n  \"conductor_id\": \"usr-34\",\n  \"cupos\": 1,\n  \"abordaje\": \"Universidad\",\n  \"descenso\": \"Chapinero\",\n  \"costo\": 4000\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{crudUrl}}/reservas",
+            "description": "Crea una reserva pendiente. Al recibir 201 guarda el ID devuelto en reservaId."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const reserva = pm.response.json();",
+                  "  if (reserva.id) pm.environment.set('reservaId', reserva.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Obtener reserva por ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "url": "{{crudUrl}}/reservas/{{reservaId}}"
+          }
+        },
+        {
+          "name": "Actualizar estado de reserva",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"estado\": \"confirmada\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{crudUrl}}/reservas/{{reservaId}}/estado",
+            "description": "El CRUD permite transiciones válidas de estado, pero la cancelación debe realizarse por el MID."
+          }
+        },
+        {
+          "name": "Eliminar reserva pendiente",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "url": "{{crudUrl}}/reservas/{{reservaId}}",
+            "description": "Solo elimina reservas pendientes. Responde 204 sin cuerpo."
+          }
+        },
+        {
+          "name": "Confirmar reserva (interna)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ruta_id\": \"{{rutaId}}\",\n  \"pasajero_id\": \"{{pasajeroId}}\",\n  \"conductor_id\": \"usr-34\",\n  \"cupos\": 1,\n  \"abordaje\": \"Universidad\",\n  \"descenso\": \"Chapinero\",\n  \"costo\": 4000,\n  \"idOperacion\": \"{{idOperacion}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{crudUrl}}/reservas/confirmadas",
+            "description": "Ruta interna de persistencia idempotente. Usa un UUID distinto en idOperacion para cada operación nueva; conserva el mismo UUID al reintentar."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200 || pm.response.code === 201) {",
+                  "  const reserva = pm.response.json();",
+                  "  if (reserva.id) pm.environment.set('reservaId', reserva.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar operación de confirmación (interna)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "url": "{{crudUrl}}/reservas/operaciones/{{idOperacion}}"
+          }
+        },
+        {
+          "name": "Cancelar reserva (interna)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"idOperacion\": \"{{idOperacionCancelacion}}\",\n  \"penalizacion\": 0\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{crudUrl}}/reservas/{{reservaId}}/cancelaciones",
+            "description": "Ruta interna; el flujo público de cancelación está en el MID. Reutiliza el mismo UUID solo al reintentar la misma cancelación."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reservas MID",
+      "item": [
+        {
+          "name": "Health MID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{midUrl}}/health",
+            "description": "Verifica disponibilidad. No requiere la cabecera interna."
+          }
+        },
+        {
+          "name": "Reservar cupos en ruta",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rutaId\": \"{{rutaId}}\",\n  \"pasajeroId\": \"{{pasajeroId}}\",\n  \"cupos\": 1,\n  \"abordaje\": \"Universidad\",\n  \"descenso\": \"Chapinero\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{midUrl}}/reservas/reservar-cupo",
+            "description": "Los IDs de ruta y pasajero deben existir en los servicios conectados. Al recibir 201 guarda reserva.id en reservaId."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const resultado = pm.response.json();",
+                  "  if (resultado.reserva && resultado.reserva.id) pm.environment.set('reservaId', resultado.reserva.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar reserva",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "url": "{{midUrl}}/reservas/{{reservaId}}/cancelar",
+            "description": "El MID calcula la penalización y devuelve los cupos según sus reglas de negocio."
+          }
+        },
+        {
+          "name": "Consultar clima de reserva",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-gateway-secret", "value": "{{gatewaySecret}}" }
+            ],
+            "url": "{{midUrl}}/reservas/{{reservaId}}/clima",
+            "description": "Devuelve el pronóstico o una respuesta disponible=false cuando el servicio meteorológico no puede proporcionar datos."
+          }
+        }
+      ]
+    }
+  ]
+}

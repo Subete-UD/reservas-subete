@@ -127,12 +127,15 @@ describe("DB11 - flujo completo de reserva de cupos", () => {
         id: "reserva-1",
         ruta_id: "ruta-1",
         pasajero_id: "pasajero-1",
+        conductor_id: "conductor-1",
         cupos: 2,
         abordaje: "Campus",
         descenso: "Parque",
         costo: 4000,
         estado: "confirmada",
-        penalizacion: 0
+        penalizacion: 0,
+        creado_en: "2026-11-30T12:00:00-05:00",
+        actualizado_en: "2026-11-30T12:00:00-05:00"
       },
       desgloseCosto: {
         precioTotalRuta: 12_000,
@@ -146,7 +149,10 @@ describe("DB11 - flujo completo de reserva de cupos", () => {
     });
     expect(Object.keys(respuesta.body.reserva).sort()).toEqual([
       "abordaje",
+      "actualizado_en",
+      "conductor_id",
       "costo",
+      "creado_en",
       "cupos",
       "descenso",
       "estado",

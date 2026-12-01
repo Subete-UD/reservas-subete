@@ -15,6 +15,8 @@
     "smoke:production": "node scripts/smoke-production.cjs",
     "premigrate:test": "npm run build",
     "migrate:test": "sequelize-cli db:migrate --env test",
+    "preseed:local": "npm run build",
+    "seed:local": "node scripts/seed-local.cjs",
     "premigrate:undo": "npm run build",
     "migrate:undo": "sequelize-cli db:migrate:undo --env test",
     "premigrate:undo:test": "npm run build",

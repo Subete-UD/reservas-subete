@@ -195,35 +195,26 @@ describe("DB09 - persistencia de la reserva confirmada", () => {
     });
   });
 
-  test("reconcilia una cancelación ambigua con el UUID y la penalización esperados", async () => {
+  test("conserva el UUID original de una cancelación ambigua sin consultar el GET de confirmaciones", async () => {
     const cliente = clienteFalso({
       cancelarReserva: jest.fn(async () => {
         throw pendiente(otroIdOperacion);
-      }),
-      consultarOperacion: jest.fn(async () => ({
-        ...reserva,
-        estado: "cancelada",
-        penalizacion: 53.65
-      }))
+      })
     });
     const adaptador = crearAdaptadorReservasCrud(cliente);
 
-    const cancelada = await adaptador.cancelarReserva("reserva-1", 53.65, idOperacion);
-
-    expect(cliente.consultarOperacion).toHaveBeenCalledWith(idOperacion);
-    expect(cancelada).toMatchObject({
-      estado: "cancelada",
-      penalizacion: 53.65,
-      idOperacion
+    await expect(adaptador.cancelarReserva("reserva-1", 53.65, idOperacion)).rejects.toMatchObject({
+      status: 503,
+      codigo: "operacion_pendiente_conciliacion",
+      detalle: { idOperacion }
     });
+    expect(cliente.consultarOperacion).not.toHaveBeenCalled();
+    expect(cliente.cancelarReserva).toHaveBeenCalledTimes(1);
   });
 
-  test("no acepta una cancelación recuperada con otra penalización", async () => {
+  test("no acepta una respuesta de cancelación con otra penalización", async () => {
     const cliente = clienteFalso({
-      cancelarReserva: jest.fn(async () => {
-        throw pendiente();
-      }),
-      consultarOperacion: jest.fn(async () => ({
+      cancelarReserva: jest.fn(async () => ({
         ...reserva,
         estado: "cancelada",
         penalizacion: 1

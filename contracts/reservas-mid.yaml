@@ -310,12 +310,15 @@ components:
         - id
         - ruta_id
         - pasajero_id
+        - conductor_id
         - cupos
         - abordaje
         - descenso
         - costo
         - estado
         - penalizacion
+        - creado_en
+        - actualizado_en
       properties:
         id:
           type: string
@@ -326,6 +329,11 @@ components:
         pasajero_id:
           type: string
           example: usr-12
+        conductor_id:
+          type: string
+          minLength: 1
+          description: Identificador del conductor obtenido del servicio de Rutas.
+          example: usr-34
         cupos:
           type: integer
           example: 1
@@ -353,6 +361,14 @@ components:
           format: double
           description: Penalización registrada en COP con dos decimales.
           example: 0
+        creado_en:
+          type: string
+          format: date-time
+          description: Fecha de creación devuelta por el CRUD.
+        actualizado_en:
+          type: string
+          format: date-time
+          description: Fecha de actualización devuelta por el CRUD.
 
     DesgloseCosto:
       type: object

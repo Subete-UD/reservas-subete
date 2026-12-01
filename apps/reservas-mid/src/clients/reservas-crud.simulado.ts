@@ -25,11 +25,14 @@ export function crearClienteReservasCrudSimulado(
     },
 
     async crearReserva(datos: DatosCrearReserva) {
+      const fecha = new Date().toISOString();
       const reserva: Reserva = {
         id: `res-simulada-${consecutivo}`,
         ...datos,
         estado: "confirmada",
-        penalizacion: 0
+        penalizacion: 0,
+        creado_en: fecha,
+        actualizado_en: fecha
       };
       consecutivo += 1;
       reservas.set(reserva.id, reserva);
@@ -61,7 +64,7 @@ export function crearClienteReservasCrudSimulado(
         throw new ErrorNegocio(409, "estado_reserva_invalido", "La reserva no puede cancelarse.");
       }
 
-      const cancelada: Reserva = { ...reserva, estado: "cancelada", penalizacion };
+      const cancelada: Reserva = { ...reserva, estado: "cancelada", penalizacion, actualizado_en: new Date().toISOString() };
       reservas.set(id, cancelada);
       operaciones.set(id, idOperacion);
       return cancelada;

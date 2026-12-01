@@ -40,6 +40,7 @@ describe("PATCH /reservas/:id/estado", () => {
   ])("aplica %s -> %s", async (actual, nuevo) => {
     const reserva = instanciaReserva(actual);
     spy = jest.spyOn(Reserva, "findByPk").mockResolvedValue(reserva);
+    const escribir = jest.spyOn(Reserva, "update").mockResolvedValue([1, [instanciaReserva(nuevo)]]);
 
     const res = await request(app)
       .patch("/reservas/res-1/estado")
@@ -48,7 +49,9 @@ describe("PATCH /reservas/:id/estado", () => {
       .expect(200);
 
     expect(res.body.estado).toBe(nuevo);
-    expect(reserva.update).toHaveBeenCalledWith({ estado: nuevo });
+    expect(escribir).toHaveBeenCalledWith(
+      { estado: nuevo }, { where: { id: "res-1", estado: actual }, returning: true }
+    );
     expect(spy).toHaveBeenCalledWith("res-1");
   });
 

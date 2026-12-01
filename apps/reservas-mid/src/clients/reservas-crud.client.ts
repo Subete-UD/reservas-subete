@@ -30,6 +30,10 @@ const reserva = datosReserva.extend({
   actualizado_en: z.iso.datetime({ offset: true })
 });
 const activa = reserva.extend({ estado: z.enum(["pendiente", "confirmada"]) });
+const cancelada = reserva.extend({
+  estado: z.literal("cancelada"),
+  cuposDescontados: z.number().int().nonnegative().optional()
+}).refine((resultado) => (resultado.cuposDescontados ?? 0) <= resultado.cupos);
 const paginaActivas = z.object({
   data: z.array(activa).max(1),
   pagination: z.object({
@@ -96,13 +100,13 @@ export function createReservasCrudClient(gateway: ReservasTransport) {
       return parseGatewayResponse(reserva, response.data);
     },
 
-    async cancelarReserva(reservaId: string, entrada: CancelarReserva): Promise<Reserva> {
+    async cancelarReserva(reservaId: string, entrada: CancelarReserva): Promise<z.infer<typeof cancelada>> {
       const id = encodeURIComponent(reservaIdSchema.parse(reservaId));
       const response = await gateway.requestWithStatus({
         method: "POST", path: `/reservas/${id}/cancelaciones`, data: cancelar.parse(entrada)
       });
       if (response.status !== 200) estadoIncompatible();
-      return parseGatewayResponse(reserva.extend({ estado: z.literal("cancelada") }), response.data);
+      return parseGatewayResponse(cancelada, response.data);
     }
   };
 }

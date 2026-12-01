@@ -85,6 +85,7 @@ describe("GET /reservas", () => {
     ["?usuarioId=usr-9", { pasajero_id: "usr-9" }],
     ["?rutaId=ruta-9", { ruta_id: "ruta-9" }],
     ["?estado=confirmada", { estado: "confirmada" }],
+    ["?estado=activa", { estado: ["pendiente", "confirmada"] }],
     [
       "?usuarioId=usr-9&rutaId=ruta-9&estado=confirmada",
       { pasajero_id: "usr-9", ruta_id: "ruta-9", estado: "confirmada" }

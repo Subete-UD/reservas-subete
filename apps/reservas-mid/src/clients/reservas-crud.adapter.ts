@@ -3,7 +3,6 @@ import { ErrorNegocio } from "../errors/errores";
 import type {
   ClienteReservasCrud,
   DatosCrearReserva,
-  EstadoReserva,
   Reserva
 } from "../services/reservas.service";
 import { GatewayError } from "./gateway.client";
@@ -23,6 +22,8 @@ function aReservaInterna(reserva: ReservaCrud, idOperacion?: string): Reserva {
     costo: reserva.costo,
     estado: reserva.estado,
     penalizacion: reserva.penalizacion,
+    creado_en: reserva.creado_en,
+    actualizado_en: reserva.actualizado_en,
     idOperacion: idOperacion ?? randomUUID()
   };
 }
@@ -89,18 +90,13 @@ function lanzarPendiente(idOperacion: string, error: unknown): never {
 export function crearAdaptadorReservasCrud(cliente: ClienteCrud): ClienteReservasCrud {
   async function reconciliar(
     idOperacion: string,
-    verificar: (reserva: ReservaCrud) => void,
-    estadoEsperado?: EstadoReserva
+    verificar: (reserva: ReservaCrud) => void
   ): Promise<Reserva> {
     let actual: ReservaCrud;
     try {
       actual = await cliente.consultarOperacion(idOperacion);
     } catch (error) {
       throw lanzarPendiente(idOperacion, error);
-    }
-
-    if (estadoEsperado && actual.estado !== estadoEsperado) {
-      throw lanzarPendiente(idOperacion, new Error("estado_no_confirmado"));
     }
 
     verificar(actual);
@@ -158,14 +154,10 @@ export function crearAdaptadorReservasCrud(cliente: ClienteCrud): ClienteReserva
       try {
         const cancelada = await cliente.cancelarReserva(id, { idOperacion, penalizacion });
         verificarCancelacion(cancelada, id, penalizacion, idOperacion);
-        return aReservaInterna(cancelada, idOperacion);
+        return { ...aReservaInterna(cancelada, idOperacion), cuposDescontados: cancelada.cuposDescontados ?? 0 };
       } catch (error) {
         if (!esAmbiguo(error)) throw error;
-        return reconciliar(
-          idOperacion,
-          (actual) => verificarCancelacion(actual, id, penalizacion, idOperacion),
-          "cancelada"
-        );
+        return lanzarPendiente(idOperacion, error);
       }
     }
   };
