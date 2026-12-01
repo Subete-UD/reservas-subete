@@ -101,7 +101,7 @@ Los tres endpoints internos pasan por el gateway y quedan restringidos al client
 | Penalización | Umbral, COP y HALF_UP, escritura atómica y recuperación. DG10, DG13 y DB13–DB16. | Aceptado. DB13 implementa umbral configurable y cálculo HALF_UP; escritura atómica y recuperación pendientes de DG10, DG13, DB14–DB16. |
 | Activas | Filtro especial, estados y unicidad concurrente. DG11, DG13, DB05 y DB19. | Aceptado. Implementación pendiente. |
 | Participantes | Conductor obligatorio desde la creación, reasignación notificada e inmutabilidad al completar. DG13, DB02, DB09 y N18. | Aceptado internamente. Falta incorporar el campo al esquema, modelo y OpenAPI, y coordinar las notificaciones con A. |
-| Errores | Formato interno y catálogo por tipo de fallo. DG14, DG16, N20 y DB20. | Aceptado, incluidos `conflicto_idempotencia`, `cancelacion_requiere_mid` y el cuerpo de conciliación. Implementación pendiente. |
+| Errores | Formato interno y catálogo por tipo de fallo. DG14, DG16, N20 y DB20. | Aceptado, incluidos `conflicto_idempotencia`, `cancelacion_requiere_mid` y el cuerpo de conciliación. OpenAPI MID actualizado en DB20; implementación depende de DG14/DG16. |
 
 La aceptación de Daniel Gómez y Daniel Barrera fue comunicada por Nicolás. La revisión formal del PR se verifica por separado.
 
