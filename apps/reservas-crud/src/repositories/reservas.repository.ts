@@ -53,10 +53,12 @@ export async function crearReserva(atributos: ReservaCreationAttributes): Promis
   return Reserva.create({ ...atributos, estado: "pendiente" });
 }
 
-export async function actualizarEstadoReserva(id: string, estado: EstadoReserva): Promise<FilaReserva | null> {
-  const reserva = await Reserva.findByPk(id);
-  if (reserva === null) return null;
-  return reserva.update({ estado });
+export async function actualizarEstadoReserva(id: string, anterior: EstadoReserva, estado: EstadoReserva): Promise<FilaReserva | null> {
+  const [, [reserva]] = await Reserva.update({ estado }, {
+    where: { id, estado: anterior },
+    returning: true
+  });
+  return reserva ?? null;
 }
 
 export async function eliminarReservaPendiente(id: string): Promise<number> {

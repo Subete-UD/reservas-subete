@@ -108,6 +108,11 @@ export const reservaIdParamSchema = z
   })
   .strict();
 
+const operacionId = z.uuid().transform((id) => id.toLowerCase());
+export const confirmarReservaSchema = crearReservaSchema.extend({ idOperacion: operacionId });
+export const consultarOperacionSchema = z.strictObject({ idOperacion: operacionId });
+export const cancelarReservaSchema = z.strictObject({ idOperacion: operacionId, penalizacion: costoSchema });
+
 function schemaQueryEntero(opciones: { min: number; max: number; default: number }) {
   return z.preprocess((valor) => {
     if (valor === undefined) return opciones.default;
@@ -130,15 +135,22 @@ export const listarReservasQuerySchema = z
     rutaId: z.preprocess(rechazarValorConsultaNoSimple, idSchema.optional()),
     estado: z.preprocess(
       rechazarValorConsultaNoSimple,
-      z.enum(ESTADOS_RESERVA, { message: "Valor no permitido." }).optional()
+      z.enum([...ESTADOS_RESERVA, "activa"], { message: "Valor no permitido." }).optional()
     ),
     activa: z.preprocess((valor) => valor === undefined ? undefined : valor === "true" ? true : valor === "false" ? false : valor, z.boolean().optional()),
     page: schemaQueryEntero({ min: 1, max: 1_000_000, default: 1 }),
     limit: schemaQueryEntero({ min: 1, max: 100, default: 10 })
   })
-  .strict();
+  .strict()
+  .transform(({ estado, activa, ...consulta }) => ({
+    ...consulta,
+    estado: estado === "activa" ? undefined : estado,
+    activa: estado === "activa" ? true : activa
+  }));
 
 export type CrearReservaInput = z.infer<typeof crearReservaSchema>;
 export type ActualizarEstadoReservaInput = z.infer<typeof actualizarEstadoReservaSchema>;
 export type ReservaIdParamInput = z.infer<typeof reservaIdParamSchema>;
 export type ListarReservasQueryInput = z.infer<typeof listarReservasQuerySchema>;
+export type ConfirmarReservaInput = z.infer<typeof confirmarReservaSchema>;
+export type CancelarReservaInput = z.infer<typeof cancelarReservaSchema>;

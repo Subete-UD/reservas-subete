@@ -84,7 +84,7 @@ function rutasFalsas(overrides = {}) {
 }
 
 describe("DB02 - servicios de reservas con UUID y conductor", () => {
-  test("envía UUID y conductor_id al CRUD sin exponerlos en la respuesta", async () => {
+  test("envía UUID y conductor_id al CRUD y solo publica el conductor", async () => {
     let enviado;
     const reservasCrud = crudFalso({
       crearReserva: jest.fn(async (datos) => {
@@ -103,7 +103,7 @@ describe("DB02 - servicios de reservas con UUID y conductor", () => {
 
     expect(enviado.idOperacion).toMatch(UUID);
     expect(enviado.conductor_id).toBe("conductor-1");
-    expect(resultado.reserva).not.toHaveProperty("conductor_id");
+    expect(resultado.reserva).toHaveProperty("conductor_id", "conductor-1");
     expect(resultado.reserva).not.toHaveProperty("idOperacion");
     expect(rutas.actualizarCupos).toHaveBeenCalledTimes(1);
   });
@@ -276,7 +276,7 @@ describe("DB02 - adaptador del cliente CRUD", () => {
     await expect(adaptador.buscarPorId("reserva-1")).resolves.toBeUndefined();
   });
 
-  test("no confirma cancelación ambigua si la operación sigue activa", async () => {
+  test("no confirma una cancelación ambigua mediante el GET de confirmaciones", async () => {
     const cliente = clienteFalso({
       cancelarReserva: jest.fn(async () => {
         throw new GatewayError(503, "request", {
@@ -292,7 +292,7 @@ describe("DB02 - adaptador del cliente CRUD", () => {
       codigo: "operacion_pendiente_conciliacion",
       detalle: { idOperacion }
     });
-    expect(cliente.consultarOperacion).toHaveBeenCalledWith(idOperacion);
+    expect(cliente.consultarOperacion).not.toHaveBeenCalled();
   });
 });
 

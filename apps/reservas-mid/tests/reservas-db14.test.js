@@ -1,3 +1,5 @@
+const request = require("supertest");
+const { createApp } = require("../dist/app");
 const { GatewayError } = require("../dist/clients/gateway.client");
 const { crearAdaptadorReservasCrud } = require("../dist/clients/reservas-crud.adapter");
 const { ErrorNegocio } = require("../dist/errors/errores");
@@ -88,6 +90,34 @@ function cuentasDeCupos(resultado, idOperacion) {
 }
 
 describe("DB14 - cancelación y devolución de cupos", () => {
+  test("el endpoint de DB15 devuelve el resultado completo y rechaza una nueva cancelación sin liberar más cupos", async () => {
+    const { rutas, reservasCrud, servicios } = crearEscenario();
+    const secretoAnterior = process.env.GATEWAY_INTERNAL_SECRET;
+    process.env.GATEWAY_INTERNAL_SECRET = "secreto-prueba-cancelacion";
+    const app = createApp(undefined, servicios);
+    const cancelar = () => request(app).post("/reservas/reserva-1/cancelar")
+      .set("x-gateway-secret", "secreto-prueba-cancelacion");
+
+    try {
+      const resultado = await cancelar().expect(200);
+      expect(resultado.body).toEqual({
+        mensaje: "Reserva cancelada correctamente.",
+        reservaId: "reserva-1",
+        estado: "cancelada",
+        penalizacion: 50,
+        cuposLiberados: 2,
+        cancelacionTardia: true
+      });
+      const repeticion = await cancelar().expect(409);
+      expect(repeticion.body.codigo).toBe("estado_reserva_invalido");
+      expect(reservasCrud.cancelarReserva).toHaveBeenCalledTimes(1);
+      expect(rutas.actualizarCupos.mock.calls).toEqual([["ruta-1", 1], ["ruta-1", 1]]);
+    } finally {
+      if (secretoAnterior === undefined) delete process.env.GATEWAY_INTERNAL_SECRET;
+      else process.env.GATEWAY_INTERNAL_SECRET = secretoAnterior;
+    }
+  });
+
   test("genera un UUID nuevo y devuelve una vez cada cupo", async () => {
     const { rutas, reservasCrud, servicios } = crearEscenario({ ruta: ruta(90) });
 
@@ -102,6 +132,28 @@ describe("DB14 - cancelación y devolución de cupos", () => {
     expect(rutas.actualizarCupos).toHaveBeenCalledTimes(2);
     expect(rutas.actualizarCupos).toHaveBeenNthCalledWith(1, "ruta-1", 1);
     expect(rutas.actualizarCupos).toHaveBeenNthCalledWith(2, "ruta-1", 1);
+  });
+
+  test("cancela una reserva pendiente sin devolver cupos que no se descontaron", async () => {
+    const { rutas, reservasCrud, servicios } = crearEscenario({
+      reserva: reserva({ estado: "pendiente" }),
+      ruta: ruta(90)
+    });
+    await expect(servicios.cancelarReserva("reserva-1")).resolves.toMatchObject({
+      estado: "cancelada", cuposLiberados: 0
+    });
+    expect(reservasCrud.cancelarReserva).toHaveBeenCalledTimes(1);
+    expect(rutas.actualizarCupos).not.toHaveBeenCalled();
+  });
+
+  test("respeta cero cupos descontados del CRUD aunque la reserva estuviera confirmada", async () => {
+    const { rutas, servicios } = crearEscenario({
+      reservasCrud: {
+        cancelarReserva: jest.fn(async () => reserva({ estado: "cancelada", cuposDescontados: 0 }))
+      }
+    });
+    await expect(servicios.cancelarReserva("reserva-1")).resolves.toMatchObject({ cuposLiberados: 0 });
+    expect(rutas.actualizarCupos).not.toHaveBeenCalled();
   });
 
   test("agrupa cancelaciones concurrentes en una sola escritura y devolución", async () => {
@@ -240,16 +292,15 @@ describe("DB14 - cancelación y devolución de cupos", () => {
     });
     expect(rutas.actualizarCupos).not.toHaveBeenCalled();
 
-    reservasCrud.consultarOperacion.mockImplementation(async (operacion) => {
-      if (operacion !== idOperacion) return undefined;
+    reservasCrud.cancelarReserva.mockImplementation(async (_id, _penalizacion, operacion) => {
+      expect(operacion).toBe(idOperacion);
       return estado.reserva;
     });
 
     const resultado = await servicios.cancelarReserva("reserva-1");
 
     expect(resultado.cuposLiberados).toBe(2);
-    expect(reservasCrud.consultarOperacion).toHaveBeenCalledWith(idOperacion);
-    expect(reservasCrud.cancelarReserva).toHaveBeenCalledTimes(1);
+    expect(reservasCrud.cancelarReserva).toHaveBeenCalledTimes(2);
     expect(rutas.actualizarCupos).toHaveBeenCalledTimes(2);
   });
 

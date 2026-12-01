@@ -122,7 +122,7 @@ La aceptación de Daniel Gómez y Daniel Barrera fue comunicada por Nicolás. La
 
 El cuerpo común de error es `{codigo, mensaje, detalle}`. Los borradores dejan `detalle` opcional. El cliente genérico espera ese objeto para preservar el error de negocio. En el gateway, 401 corresponde a autenticación y 403 a scope insuficiente. En el servicio, la cabecera interna ausente produce 401 y la incorrecta 403. El cliente trata respuestas incompatibles de dependencias como 502 controlado en los clientes específicos que ya validan respuestas.
 
-Los borradores y el modelo vigente carecen de `conductor_id`. El PATCH del borrador y §6.1 todavía describen transiciones a `cancelada`; v0.2 las reserva al flujo MID y asigna al PATCH el 409 `cancelacion_requiere_mid`. Los borradores no definen las tres rutas internas ni el filtro especial activa. En el CRUD actual únicamente está implementado el listado protegido, sin `conductor_id`. Los endpoints de negocio del MID siguen pendientes.
+Los contratos del repositorio incluyen `conductor_id` en la reserva de ambas APIs. El CRUD admite `estado=activa` y conserva `activa=true` para los consumidores existentes. El PATCH público devuelve 409 `cancelacion_requiere_mid` cuando se solicita cancelar. Las tres rutas internas requieren en producción el enrutamiento y la autorización del cliente MID en el gateway. Consulta [las evidencias y condiciones de integración](docs/progress/27-cierre-desarrollo.md).
 
 [OpenAPI CRUD](contracts/reservas-crud.yaml) · [OpenAPI MID](contracts/reservas-mid.yaml) · [Requisitos del clúster, §6](docs/REQUIREMENTS.md#6-grupo-reservas) · [Acuerdos históricos, PR #71](https://github.com/Subete-UD/reservas-subete/pull/71) · [N19](https://github.com/Subete-UD/reservas-subete/issues/20)
 
@@ -176,6 +176,24 @@ curl -i http://127.0.0.1:3002/health
 ```
 
 Ambos healthchecks deben devolver 200. En PowerShell puedes usar `curl.exe`. Para ejecutar con npm, configura PostgreSQL accesible desde el host y usa `npm run migrate --workspace=apps/reservas-crud`, `npm run dev:crud` y `npm run dev:mid`. PostgreSQL de Compose no publica el puerto al host. `docker compose down` conserva los datos. Consulta la [guía del CRUD](apps/reservas-crud/README.md) y [docker-compose.yml](docker-compose.yml).
+
+### Datos semilla del CRUD
+
+Por defecto, configura `DATABASE_URL_TEST` para una base local desechable cuyo nombre termine en `_test`. Aplica las migraciones y carga 18 reservas con IDs reproducibles, incluidas las 14 referencias de calificaciones del Grupo B:
+
+```sh
+npm run migrate:test --workspace=apps/reservas-crud
+npm run seed:local --workspace=apps/reservas-crud
+```
+
+Una segunda ejecución conserva los registros existentes. Para cargar intencionalmente esos fixtures en la base local `reservas`, ejecuta el script con `--target=development`; solo permite esa base y hosts locales (`localhost`, `127.0.0.1`, `::1` o `postgres`). Con PostgreSQL de Compose, copia el script al contenedor CRUD y ejecútalo allí:
+
+```sh
+docker cp apps/reservas-crud/scripts/seed-local.cjs "$(docker compose ps -q reservas-crud):/app/apps/reservas-crud/scripts/seed-local.cjs"
+docker compose exec -T reservas-crud node scripts/seed-local.cjs --target=development
+```
+
+La opción de desarrollo es explícita; no habilita bases remotas ni cambia el modo de pruebas predeterminado. Los fixtures cubren los cuatro estados. [Alcance y datos de referencia](docs/progress/39-dg12-semillas.md)
 
 ## 8. Cómo correr las pruebas
 

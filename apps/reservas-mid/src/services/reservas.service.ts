@@ -24,16 +24,18 @@ export interface Reserva extends DatosCrearReserva {
   id: string;
   estado: EstadoReserva;
   penalizacion: number;
+  creado_en: string;
+  actualizado_en: string;
 }
 
-export type ReservaPublica = Omit<Reserva, "conductor_id" | "idOperacion">;
+export type ReservaPublica = Omit<Reserva, "idOperacion">;
 
 export interface ClienteReservasCrud {
   listarActivas(filtros: { usuarioId: string; rutaId: string }): Promise<Reserva[]>;
   crearReserva(datos: DatosCrearReserva): Promise<Reserva>;
   buscarPorId(id: string): Promise<Reserva | undefined>;
   consultarOperacion(idOperacion: string): Promise<Reserva | undefined>;
-  cancelarReserva(id: string, penalizacion: number, idOperacion: string): Promise<Reserva>;
+  cancelarReserva(id: string, penalizacion: number, idOperacion: string): Promise<Reserva & { cuposDescontados?: number }>;
 }
 
 export interface ClienteRutasServicio {
@@ -88,12 +90,15 @@ function aReservaPublica(reserva: Reserva): ReservaPublica {
     id: reserva.id,
     ruta_id: reserva.ruta_id,
     pasajero_id: reserva.pasajero_id,
+    conductor_id: reserva.conductor_id,
     cupos: reserva.cupos,
     abordaje: reserva.abordaje,
     descenso: reserva.descenso,
     costo: reserva.costo,
     estado: reserva.estado,
-    penalizacion: reserva.penalizacion
+    penalizacion: reserva.penalizacion,
+    creado_en: reserva.creado_en,
+    actualizado_en: reserva.actualizado_en
   };
 }
 
@@ -125,10 +130,6 @@ interface ProgresoCancelacion {
   cuposConfirmados: number;
   cuposInciertos: number;
   persistida: boolean;
-}
-
-function centavos(valor: number): number {
-  return Math.round(valor * 100);
 }
 
 function esCancelacionAmbigua(error: unknown): boolean {
@@ -347,15 +348,10 @@ export function crearServiciosReservas(
   ): Promise<void> {
     if (progreso.persistida) return;
 
-    const operacion = await dependencias.reservasCrud.consultarOperacion(progreso.idOperacion);
-    const coincide = operacion !== undefined &&
-      operacion.id === progreso.reservaId &&
-      centavos(operacion.penalizacion) === centavos(progreso.penalizacion);
-    if (!coincide) {
-      devolucionesPendientes.delete(progreso.reservaId);
-      throw new ErrorNegocio(409, "estado_reserva_invalido", "La reserva no puede cancelarse.");
-    }
-
+    const cancelacion = await dependencias.reservasCrud.cancelarReserva(
+      progreso.reservaId, progreso.penalizacion, progreso.idOperacion
+    );
+    progreso.cuposRequeridos = cancelacion.cuposDescontados ?? progreso.cuposRequeridos;
     progreso.persistida = true;
   }
 
@@ -417,7 +413,7 @@ export function crearServiciosReservas(
           ? calcularPenalizacionCancelacion(reserva.costo)
           : 0,
         cancelacionTardia,
-        cuposRequeridos: reserva.cupos,
+        cuposRequeridos: reserva.estado === "confirmada" ? reserva.cupos : 0,
         cuposConfirmados: 0,
         cuposInciertos: 0,
         persistida: false
@@ -426,11 +422,12 @@ export function crearServiciosReservas(
     }
 
     try {
-      await dependencias.reservasCrud.cancelarReserva(
+      const cancelacion = await dependencias.reservasCrud.cancelarReserva(
         id,
         actual.penalizacion,
         actual.idOperacion
       );
+      actual.cuposRequeridos = cancelacion.cuposDescontados ?? actual.cuposRequeridos;
       actual.persistida = true;
     } catch (error) {
       if (error instanceof GatewayError && error.status === 404) {

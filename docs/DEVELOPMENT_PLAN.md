@@ -88,18 +88,18 @@ El formato común de error propuesto es `{ "codigo": "...", "mensaje": "...", "d
 - Puertos y URLs de los grupos A y B.
 - Designación del líder del gateway centralizado y reparto de su implementación entre los tres grupos.
 - URL y contrato exacto del endpoint de autenticación del gateway.
-- IDs de los datos semilla.
+- Coordinación de fechas y cupos de la semilla conjunta. Los IDs de Reservas y participantes se documentan en [DG12](progress/39-dg12-semillas.md).
 - Estructuras definitivas de las respuestas externas.
 - Método de cálculo de la distancia entre abordaje y descenso.
 - Representación geográfica definitiva de abordaje y descenso.
-- Operación autorizada para persistir una reserva confirmada. El requisito oficial indica que `POST /reservas` crea reservas pendientes.
-- Mecanismo para persistir la penalización al cancelar.
-- Operaciones y scopes necesarios para que el MID de Reservas acceda a su propio CRUD mediante el gateway.
-- Disponibilidad del identificador del conductor para validar calificaciones.
+- Autorización efectiva y routing del gateway para las operaciones internas acordadas en el [contrato v0.2](../README.md#3-descripción-de-las-apis). La confirmación y la cancelación atómica ya están implementadas en la rama de cierre. La reserva confirmada devuelve `conductor_id`.
+- Procedencia de los cupos descontados para reservas confirmadas mediante el PATCH público y recuperación durable de operaciones de cupos ante fallos ambiguos.
 - Semántica del delta para reservas de varios cupos. La guía ejemplifica `-1` y `+1`.
 - Nombre definitivo de la cabecera secreta del gateway.
 
 Mantener estas decisiones abiertas hasta contar con una definición oficial o con el acuerdo de los equipos involucrados. Revisar los borradores [CRUD](../contracts/reservas-crud.yaml) y [MID](../contracts/reservas-mid.yaml) conforme se resuelvan.
+
+La [verificación de cierre](progress/27-cierre-desarrollo.md#contraste-con-el-enunciado-y-el-plan) distingue las comprobaciones locales de los requisitos de demostración del clúster.
 
 ## Cronograma de siete días
 

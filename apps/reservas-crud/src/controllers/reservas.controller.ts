@@ -131,8 +131,12 @@ export const actualizarEstado: RequestHandler = async (_req, res, next) => {
       return;
     }
 
-    const actualizada = await actualizarEstadoReserva(id, estado);
-    res.status(200).json(serializarReserva(actualizada ?? actual));
+    const actualizada = await actualizarEstadoReserva(id, estadoActual, estado);
+    if (actualizada === null) {
+      res.status(409).json({ codigo: "transicion_estado_invalida", mensaje: "El estado de la reserva cambió.", detalle: {} });
+      return;
+    }
+    res.status(200).json(serializarReserva(actualizada));
   } catch (error) {
     next(error);
   }

@@ -19,7 +19,10 @@ async function verificarEsquema(): Promise<void> {
     }
 
     await Reserva.findOne({ logging: false });
-    console.log("Migraciones aplicadas y tabla de reservas consultable.");
+    await sequelize.query('SELECT "id", "reserva_id", "tipo", "datos" FROM "operaciones_reserva" LIMIT 0', {
+      logging: false
+    });
+    console.log("Migraciones aplicadas y tablas de reservas y operaciones consultables.");
   } finally {
     await sequelize.close();
   }
