@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import { ErrorNegocio } from "../errors/errores";
 import type {
   ClienteReservasCrud,
@@ -28,10 +27,43 @@ function aReservaInterna(reserva: ReservaCrud, idOperacion?: string): Reserva {
   };
 }
 
-function idOperacionDe(error: unknown): string | undefined {
-  if (!(error instanceof GatewayError)) return undefined;
-  const resultado = z.uuid().safeParse(error.detalle?.idOperacion);
-  return resultado.success ? resultado.data : undefined;
+function centavos(valor: number): number {
+  return Math.round(valor * 100);
+}
+
+function conflictoIdempotencia(idOperacion: string): ErrorNegocio {
+  return new ErrorNegocio(
+    409,
+    "conflicto_idempotencia",
+    "La operación ya existe con datos distintos.",
+    { idOperacion }
+  );
+}
+
+function verificarConfirmacion(reserva: ReservaCrud, datos: DatosCrearReserva): void {
+  const coincide =
+    reserva.ruta_id === datos.ruta_id &&
+    reserva.pasajero_id === datos.pasajero_id &&
+    reserva.conductor_id === datos.conductor_id &&
+    reserva.cupos === datos.cupos &&
+    reserva.abordaje === datos.abordaje &&
+    reserva.descenso === datos.descenso &&
+    centavos(reserva.costo) === centavos(datos.costo);
+
+  if (!coincide) {
+    throw conflictoIdempotencia(datos.idOperacion);
+  }
+}
+
+function verificarCancelacion(
+  reserva: ReservaCrud,
+  id: string,
+  penalizacion: number,
+  idOperacion: string
+): void {
+  if (reserva.id !== id || centavos(reserva.penalizacion) !== centavos(penalizacion)) {
+    throw conflictoIdempotencia(idOperacion);
+  }
 }
 
 function esAmbiguo(error: unknown): boolean {
@@ -39,8 +71,7 @@ function esAmbiguo(error: unknown): boolean {
   return error.status === 503 ||
     error.kind === "transport" ||
     error.kind === "timeout" ||
-    error.kind === "incompatible" ||
-    (error.status === 409 && error.codigo === "conflicto_idempotencia");
+    error.kind === "incompatible";
 }
 
 function lanzarPendiente(idOperacion: string, error: unknown): never {
@@ -58,17 +89,22 @@ function lanzarPendiente(idOperacion: string, error: unknown): never {
 export function crearAdaptadorReservasCrud(cliente: ClienteCrud): ClienteReservasCrud {
   async function reconciliar(
     idOperacion: string,
+    verificar: (reserva: ReservaCrud) => void,
     estadoEsperado?: EstadoReserva
   ): Promise<Reserva> {
+    let actual: ReservaCrud;
     try {
-      const actual = await cliente.consultarOperacion(idOperacion);
-      if (estadoEsperado && actual.estado !== estadoEsperado) {
-        throw new Error("estado_no_confirmado");
-      }
-      return aReservaInterna(actual, idOperacion);
+      actual = await cliente.consultarOperacion(idOperacion);
     } catch (error) {
       throw lanzarPendiente(idOperacion, error);
     }
+
+    if (estadoEsperado && actual.estado !== estadoEsperado) {
+      throw lanzarPendiente(idOperacion, new Error("estado_no_confirmado"));
+    }
+
+    verificar(actual);
+    return aReservaInterna(actual, idOperacion);
   }
 
   return {
@@ -89,10 +125,14 @@ export function crearAdaptadorReservasCrud(cliente: ClienteCrud): ClienteReserva
           costo: datos.costo,
           idOperacion: datos.idOperacion
         });
+        verificarConfirmacion(reserva, datos);
         return aReservaInterna(reserva, datos.idOperacion);
       } catch (error) {
         if (!esAmbiguo(error)) throw error;
-        return reconciliar(idOperacionDe(error) ?? datos.idOperacion);
+        return reconciliar(
+          datos.idOperacion,
+          (actual) => verificarConfirmacion(actual, datos)
+        );
       }
     },
 
@@ -117,10 +157,15 @@ export function crearAdaptadorReservasCrud(cliente: ClienteCrud): ClienteReserva
     async cancelarReserva(id, penalizacion, idOperacion) {
       try {
         const cancelada = await cliente.cancelarReserva(id, { idOperacion, penalizacion });
+        verificarCancelacion(cancelada, id, penalizacion, idOperacion);
         return aReservaInterna(cancelada, idOperacion);
       } catch (error) {
         if (!esAmbiguo(error)) throw error;
-        return reconciliar(idOperacionDe(error) ?? idOperacion, "cancelada");
+        return reconciliar(
+          idOperacion,
+          (actual) => verificarCancelacion(actual, id, penalizacion, idOperacion),
+          "cancelada"
+        );
       }
     }
   };
