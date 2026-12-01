@@ -129,11 +129,13 @@ describe("DB13 - umbral de cancelación tardía", () => {
       cancelacionTardia: tardia,
       cuposLiberados: 1
     });
-    expect(reservasCrud.cancelarReserva).toHaveBeenCalledWith(
-      "reserva-1",
-      penalizacion,
-      idOperacion
+    const [reservaId, monto, uuidCancelacion] = reservasCrud.cancelarReserva.mock.calls[0];
+    expect(reservaId).toBe("reserva-1");
+    expect(monto).toBe(penalizacion);
+    expect(uuidCancelacion).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
     );
+    expect(uuidCancelacion).not.toBe(idOperacion);
   });
 
   test("usa el umbral personalizado sin depender de los 60 minutos", async () => {

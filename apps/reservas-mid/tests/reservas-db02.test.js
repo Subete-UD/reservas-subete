@@ -134,7 +134,7 @@ describe("DB02 - servicios de reservas con UUID y conductor", () => {
     expect(rutas.actualizarCupos).not.toHaveBeenCalledWith("ruta-1", 1);
   });
 
-  test("reutiliza el UUID de la reserva al cancelar", async () => {
+  test("genera un UUID nuevo al cancelar sin reutilizar el de la creación", async () => {
     const reserva = reservaDesdeDatos({
       ruta_id: "ruta-1",
       pasajero_id: "pasajero-1",
@@ -157,7 +157,13 @@ describe("DB02 - servicios de reservas con UUID y conductor", () => {
 
     const resultado = await servicios.cancelarReserva("reserva-1");
 
-    expect(reservasCrud.cancelarReserva).toHaveBeenCalledWith("reserva-1", 50, idOperacion);
+    const uuidCancelacion = reservasCrud.cancelarReserva.mock.calls[0][2];
+    expect(reservasCrud.cancelarReserva).toHaveBeenCalledWith(
+      "reserva-1",
+      50,
+      expect.stringMatching(UUID)
+    );
+    expect(uuidCancelacion).not.toBe(idOperacion);
     expect(resultado.penalizacion).toBe(50);
   });
 });
