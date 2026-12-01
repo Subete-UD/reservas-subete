@@ -30,6 +30,24 @@ export function redondearDivisionHalfUp(numerador: bigint, denominador: bigint):
   return resto * 2n >= denominador ? cociente + 1n : cociente;
 }
 
+function aCentavosNoNegativos(valor: number): bigint {
+  if (!Number.isFinite(valor) || valor < 0) {
+    throw new Error("El costo debe ser un número finito no negativo.");
+  }
+
+  const centavos = Math.round(valor * 100);
+  if (!Number.isSafeInteger(centavos)) {
+    throw new Error("El costo está fuera del rango seguro.");
+  }
+  return BigInt(centavos);
+}
+
+export function calcularPenalizacionCancelacion(costo: number): number {
+  const centavos = aCentavosNoNegativos(costo);
+  const penalizacionCentavos = redondearDivisionHalfUp(centavos, 2n);
+  return Number(penalizacionCentavos) / 100;
+}
+
 export function calcularCostoReserva(datos: DatosCostoReserva): number {
   const precioTotal = aEnteroNoNegativo(datos.precioTotal, "precioTotal");
   const distanciaTramo = aMetrosNoNegativos(datos.distanciaTramoMetros, "distanciaTramoMetros");
