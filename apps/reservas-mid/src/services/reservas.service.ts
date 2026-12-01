@@ -115,6 +115,60 @@ interface ResultadoDevolucion {
   incierto: boolean;
 }
 
+interface ProgresoCancelacion {
+  reservaId: string;
+  rutaId: string;
+  idOperacion: string;
+  penalizacion: number;
+  cancelacionTardia: boolean;
+  cuposRequeridos: number;
+  cuposConfirmados: number;
+  cuposInciertos: number;
+  persistida: boolean;
+}
+
+function centavos(valor: number): number {
+  return Math.round(valor * 100);
+}
+
+function esCancelacionAmbigua(error: unknown): boolean {
+  return esOperacionPendiente(error) ||
+    (error instanceof GatewayError &&
+      (error.status === 502 ||
+        error.status === 503 ||
+        error.kind === "incompatible" ||
+        error.kind === "transport" ||
+        error.kind === "timeout"));
+}
+
+function resultadoCancelacion(progreso: ProgresoCancelacion): ResultadoCancelacion {
+  return {
+    mensaje: "Reserva cancelada correctamente.",
+    reservaId: progreso.reservaId,
+    estado: "cancelada",
+    penalizacion: progreso.penalizacion,
+    cuposLiberados: progreso.cuposConfirmados,
+    cancelacionTardia: progreso.cancelacionTardia
+  };
+}
+
+function errorDevolucionCancelacion(progreso: ProgresoCancelacion): ErrorNegocio {
+  const resultadoIncierto = progreso.cuposInciertos > 0;
+  return new ErrorNegocio(
+    503,
+    "compensacion_fallida",
+    resultadoIncierto
+      ? "La reserva se canceló pero no fue posible confirmar todos los cupos devueltos."
+      : "La reserva se canceló pero no fue posible devolver todos los cupos.",
+    {
+      idOperacion: progreso.idOperacion,
+      cuposDevueltos: progreso.cuposConfirmados,
+      cuposNoDevueltos: progreso.cuposRequeridos - progreso.cuposConfirmados,
+      ...(resultadoIncierto ? { resultadoIncierto: true } : {})
+    }
+  );
+}
+
 async function obtenerRutaDisponible(
   rutas: ClienteRutasServicio,
   rutaId: string
@@ -285,54 +339,126 @@ export function crearServiciosReservas(
     }
   }
 
-  async function cancelarReserva(id: string): Promise<ResultadoCancelacion> {
+  const cancelacionesEnCurso = new Map<string, Promise<ResultadoCancelacion>>();
+  const devolucionesPendientes = new Map<string, ProgresoCancelacion>();
+
+  async function asegurarCancelacionPersistida(
+    progreso: ProgresoCancelacion
+  ): Promise<void> {
+    if (progreso.persistida) return;
+
+    const operacion = await dependencias.reservasCrud.consultarOperacion(progreso.idOperacion);
+    const coincide = operacion !== undefined &&
+      operacion.id === progreso.reservaId &&
+      centavos(operacion.penalizacion) === centavos(progreso.penalizacion);
+    if (!coincide) {
+      devolucionesPendientes.delete(progreso.reservaId);
+      throw new ErrorNegocio(409, "estado_reserva_invalido", "La reserva no puede cancelarse.");
+    }
+
+    progreso.persistida = true;
+  }
+
+  async function devolverCuposCancelacion(
+    progreso: ProgresoCancelacion
+  ): Promise<ResultadoCancelacion> {
+    while (
+      progreso.cuposInciertos === 0 &&
+      progreso.cuposConfirmados + progreso.cuposInciertos < progreso.cuposRequeridos
+    ) {
+      try {
+        await dependencias.rutas.actualizarCupos(progreso.rutaId, 1);
+        progreso.cuposConfirmados += 1;
+      } catch (error) {
+        if (esResultadoIncierto(error)) {
+          progreso.cuposInciertos += 1;
+        }
+        break;
+      }
+    }
+
+    if (progreso.cuposConfirmados === progreso.cuposRequeridos) {
+      devolucionesPendientes.delete(progreso.reservaId);
+      return resultadoCancelacion(progreso);
+    }
+
+    throw errorDevolucionCancelacion(progreso);
+  }
+
+  async function ejecutarCancelacion(id: string): Promise<ResultadoCancelacion> {
     const reserva = await dependencias.reservasCrud.buscarPorId(id);
     if (!reserva) {
       throw new ErrorNegocio(404, "reserva_no_encontrada", "No se encontró la reserva solicitada.");
     }
-    if (reserva.estado === "cancelada" || reserva.estado === "completada") {
+
+    const progreso = devolucionesPendientes.get(id);
+    if (reserva.estado === "completada") {
+      devolucionesPendientes.delete(id);
       throw new ErrorNegocio(409, "estado_reserva_invalido", "La reserva no puede cancelarse.");
     }
+    if (reserva.estado === "cancelada") {
+      if (!progreso) {
+        throw new ErrorNegocio(409, "estado_reserva_invalido", "La reserva no puede cancelarse.");
+      }
+      await asegurarCancelacionPersistida(progreso);
+      return devolverCuposCancelacion(progreso);
+    }
 
-    const ruta = await obtenerRutaParaCancelacion(dependencias.rutas, reserva.ruta_id);
-    const minutosRestantes = (Date.parse(ruta.salida) - ahora().getTime()) / 60_000;
-    const cancelacionTardia = minutosRestantes < minutosCancelacionTardia;
-    const penalizacion = cancelacionTardia ? calcularPenalizacionCancelacion(reserva.costo) : 0;
+    let actual = progreso;
+    if (!actual) {
+      const ruta = await obtenerRutaParaCancelacion(dependencias.rutas, reserva.ruta_id);
+      const minutosRestantes = (Date.parse(ruta.salida) - ahora().getTime()) / 60_000;
+      const cancelacionTardia = minutosRestantes < minutosCancelacionTardia;
+      actual = {
+        reservaId: id,
+        rutaId: reserva.ruta_id,
+        idOperacion: randomUUID(),
+        penalizacion: cancelacionTardia
+          ? calcularPenalizacionCancelacion(reserva.costo)
+          : 0,
+        cancelacionTardia,
+        cuposRequeridos: reserva.cupos,
+        cuposConfirmados: 0,
+        cuposInciertos: 0,
+        persistida: false
+      };
+      devolucionesPendientes.set(id, actual);
+    }
 
-    const idOperacion = reserva.idOperacion ?? randomUUID();
     try {
-      await dependencias.reservasCrud.cancelarReserva(id, penalizacion, idOperacion);
+      await dependencias.reservasCrud.cancelarReserva(
+        id,
+        actual.penalizacion,
+        actual.idOperacion
+      );
+      actual.persistida = true;
     } catch (error) {
       if (error instanceof GatewayError && error.status === 404) {
+        devolucionesPendientes.delete(id);
         throw new ErrorNegocio(404, "reserva_no_encontrada", "No se encontró la reserva solicitada.");
+      }
+      if (!esCancelacionAmbigua(error)) {
+        devolucionesPendientes.delete(id);
       }
       throw error;
     }
-    const devolucion = await devolverCupos(reserva.ruta_id, reserva.cupos);
-    if (devolucion.devueltos < reserva.cupos) {
-      throw new ErrorNegocio(
-        503,
-        "compensacion_fallida",
-        devolucion.incierto
-          ? "La reserva se canceló pero no fue posible confirmar todos los cupos devueltos."
-          : "La reserva se canceló pero no fue posible devolver todos los cupos.",
-        {
-          idOperacion,
-          cuposDevueltos: devolucion.devueltos,
-          cuposNoDevueltos: reserva.cupos - devolucion.devueltos,
-          ...(devolucion.incierto ? { resultadoIncierto: true } : {})
-        }
-      );
-    }
 
-    return {
-      mensaje: "Reserva cancelada correctamente.",
-      reservaId: id,
-      estado: "cancelada",
-      penalizacion,
-      cuposLiberados: devolucion.devueltos,
-      cancelacionTardia
+    return devolverCuposCancelacion(actual);
+  }
+
+  function cancelarReserva(id: string): Promise<ResultadoCancelacion> {
+    const enCurso = cancelacionesEnCurso.get(id);
+    if (enCurso) return enCurso;
+
+    const operacion = ejecutarCancelacion(id);
+    cancelacionesEnCurso.set(id, operacion);
+    const limpiar = () => {
+      if (cancelacionesEnCurso.get(id) === operacion) {
+        cancelacionesEnCurso.delete(id);
+      }
     };
+    void operacion.then(limpiar, limpiar);
+    return operacion;
   }
 
   return { reservarCupo, cancelarReserva };
