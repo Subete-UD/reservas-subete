@@ -144,6 +144,24 @@ async function obtenerRutaDisponible(
   return ruta;
 }
 
+async function obtenerRutaParaCancelacion(
+  rutas: ClienteRutasServicio,
+  rutaId: string
+): Promise<Ruta> {
+  try {
+    return await rutas.obtenerRuta(rutaId);
+  } catch (error) {
+    if (error instanceof GatewayError && error.status === 404) {
+      throw new ErrorNegocio(
+        503,
+        "servicio_no_disponible",
+        "No fue posible consultar la ruta de la reserva."
+      );
+    }
+    throw error;
+  }
+}
+
 function calcularDesglose(ruta: Ruta, cupos: number): DesgloseCosto {
   const distanciaTotalMetros = distanciaTrazadoMetros(ruta.trazado.coordinates);
   const distanciaTramoMetros = distanciaTotalMetros;
@@ -277,13 +295,20 @@ export function crearServiciosReservas(
       throw new ErrorNegocio(409, "estado_reserva_invalido", "La reserva no puede cancelarse.");
     }
 
-    const ruta = await dependencias.rutas.obtenerRuta(reserva.ruta_id);
+    const ruta = await obtenerRutaParaCancelacion(dependencias.rutas, reserva.ruta_id);
     const minutosRestantes = (Date.parse(ruta.salida) - ahora().getTime()) / 60_000;
     const cancelacionTardia = minutosRestantes < minutosCancelacionTardia;
     const penalizacion = cancelacionTardia ? redondearMonto(reserva.costo * 0.5) : 0;
 
     const idOperacion = reserva.idOperacion ?? randomUUID();
-    await dependencias.reservasCrud.cancelarReserva(id, penalizacion, idOperacion);
+    try {
+      await dependencias.reservasCrud.cancelarReserva(id, penalizacion, idOperacion);
+    } catch (error) {
+      if (error instanceof GatewayError && error.status === 404) {
+        throw new ErrorNegocio(404, "reserva_no_encontrada", "No se encontró la reserva solicitada.");
+      }
+      throw error;
+    }
     const devolucion = await devolverCupos(reserva.ruta_id, reserva.cupos);
     if (devolucion.devueltos < reserva.cupos) {
       throw new ErrorNegocio(
