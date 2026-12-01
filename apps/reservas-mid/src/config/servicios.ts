@@ -103,6 +103,20 @@ function gatewayConfigurado(env: NodeJS.ProcessEnv): boolean {
   );
 }
 
+function leerMinutosCancelacionTardia(valor: string | undefined): number | undefined {
+  const texto = valor?.trim();
+  if (!texto) return undefined;
+  if (!/^\d+$/.test(texto)) {
+    throw new Error("CANCELACION_TARDIA_MIN debe ser un entero no negativo.");
+  }
+
+  const minutos = Number(texto);
+  if (!Number.isSafeInteger(minutos)) {
+    throw new Error("CANCELACION_TARDIA_MIN está fuera del rango seguro.");
+  }
+  return minutos;
+}
+
 export function crearServiciosReservasDesdeEnv(
   env: NodeJS.ProcessEnv = process.env,
   opciones: {
@@ -120,6 +134,7 @@ export function crearServiciosReservasDesdeEnv(
     reputacion: createReputacionClient(gateway),
     reservasCrud: crearAdaptadorReservasCrud(createReservasCrudClient(gateway)),
     ahora: opciones.ahora,
-    minutosCancelacionTardia: opciones.minutosCancelacionTardia
+    minutosCancelacionTardia: opciones.minutosCancelacionTardia ??
+      leerMinutosCancelacionTardia(env.CANCELACION_TARDIA_MIN)
   });
 }

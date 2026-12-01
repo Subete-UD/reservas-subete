@@ -30,6 +30,7 @@ services:
       dockerfile: apps/reservas-mid/Dockerfile
     environment:
       MID_PORT: "3002"
+      CANCELACION_TARDIA_MIN: "${CANCELACION_TARDIA_MIN:-60}"
       GATEWAY_URL: "${GATEWAY_URL:-}"
       GATEWAY_CLIENT_ID: "${GATEWAY_CLIENT_ID:-}"
       GATEWAY_CLIENT_SECRET: "${GATEWAY_CLIENT_SECRET:-}"

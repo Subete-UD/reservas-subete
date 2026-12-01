@@ -144,6 +144,12 @@ El contrato de Rutas solo expone puntos con nombre para `origen` y `destino`; no
 
 El costo se obtiene con `precioTotalRuta * (distanciaTramo / distanciaTotal) / cuposTotales * cuposReservados` en pesos colombianos. [costo-reserva.ts](../apps/reservas-mid/src/services/costo-reserva.ts) usa distancias internas en metros enteros y aritmética racional con `BigInt` para redondear al centavo con `HALF_UP` exacto, sin depender de `Math.round` sobre números binarios. La semántica coincide con `redondearMontoHalfUp` de DG10; no se importa código del CRUD. Como `distanciaTramo` y `distanciaTotal` son iguales en la aproximación actual, la operación equivale a repartir `precioTotalRuta` entre `cuposTotales` y multiplicar por los cupos reservados. Si el trazado mide cero, el MID devuelve distancias y costo en cero, con `metodoDistancia: "trazado_sin_longitud"`, para evitar una división por cero. El método normal se publica como `longitud_trazado_completo`.
 
+## Penalización por cancelación (DB13)
+
+La cancelación compara `ruta.salida` con el reloj inyectado y aplica una penalización del 50 % del costo cuando faltan menos de `CANCELACION_TARDIA_MIN` minutos. El umbral vale 60 por defecto y se lee de la variable de entorno del mismo nombre en `crearServiciosReservasDesdeEnv`; las opciones inyectadas tienen prioridad para pruebas y composición. Un valor distinto de un entero no negativo impide preparar los servicios.
+
+`calcularPenalizacionCancelacion(costo)` convierte el costo a centavos enteros y usa `redondearDivisionHalfUp(centavos, 2n)`. El resultado queda en COP con dos decimales y el medio centavo se redondea hacia arriba, sin depender del redondeo binario de `Math.round` sobre el importe final. La igualdad con el umbral no es tardía. La persistencia atómica y la recuperación de cancelaciones pertenecen a DB14 y DB16.
+
 ## Cliente de Reputación
 
 [reputacion.client.ts](../apps/reservas-mid/src/clients/reputacion.client.ts) exporta `createReputacionClient(gateway: GatewayTransport)` y el tipo `PuntajeReputacion`. Usa las variables de la instancia de gateway inyectada y carece de configuración propia.
