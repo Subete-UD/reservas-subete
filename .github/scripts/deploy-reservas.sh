@@ -11,6 +11,19 @@ az_app() {
   az containerapp "$@" --resource-group "$AZURE_RESOURCE_GROUP" --only-show-errors
 }
 
+public_origin() {
+  local fqdn
+  fqdn=$(az_app show --name "$1" --query properties.configuration.ingress.fqdn -o tsv)
+  [[ "$fqdn" =~ ^[a-z0-9.-]+\.azurecontainerapps\.io$ && "$fqdn" != *.internal.* ]] || return 1
+  printf 'https://%s' "$fqdn"
+}
+
+public_status() {
+  curl --silent --show-error --connect-timeout 8 --max-time 25 \
+    --retry 2 --retry-delay 2 --retry-max-time 70 \
+    --output /dev/null --write-out '%{http_code}' "$1"
+}
+
 assert_main() {
   local remote_ref
   remote_ref=$(git ls-remote --exit-code origin refs/heads/main)
@@ -27,7 +40,8 @@ preflight() {
   for app in "$AZURE_CRUD_APP" "$AZURE_MID_APP"; do
     [[ "$(az_app show --name "$app" --query properties.environmentId -o tsv)" == "$app_environment" ]]
     [[ "$(az_app show --name "$app" --query properties.configuration.activeRevisionsMode -o tsv)" == Single ]]
-    [[ "$(az_app show --name "$app" --query properties.configuration.ingress.external -o tsv)" == false ]]
+    [[ "$(az_app show --name "$app" --query properties.configuration.ingress.external -o tsv)" == true ]]
+    [[ "$(az_app show --name "$app" --query properties.configuration.ingress.allowInsecure -o tsv)" == false ]]
     local previous
     previous=$(az_app show --name "$app" --query properties.latestReadyRevisionName -o tsv)
     printf -- '- Revisión lista anterior de %s: `%s`\n' "$app" "$previous" >> "$GITHUB_STEP_SUMMARY"
@@ -37,6 +51,15 @@ preflight() {
     [[ "$job_environment" == "$app_environment" ]]
     [[ "$(az_app job show --name "$job" --query properties.configuration.triggerType -o tsv)" == Manual ]]
   done
+  local smoke_crud_url smoke_mid_url crud_origin mid_origin
+  crud_origin=$(public_origin "$AZURE_CRUD_APP") || return 1
+  mid_origin=$(public_origin "$AZURE_MID_APP") || return 1
+  smoke_crud_url=$(az_app job show --name "$AZURE_SMOKE_JOB" --query "properties.template.containers[?name=='reservas'].env[] | [?name=='SMOKE_CRUD_URL'].value" -o tsv)
+  smoke_mid_url=$(az_app job show --name "$AZURE_SMOKE_JOB" --query "properties.template.containers[?name=='reservas'].env[] | [?name=='SMOKE_MID_URL'].value" -o tsv)
+  if [[ "$smoke_crud_url" != "$crud_origin" || "$smoke_mid_url" != "$mid_origin" ]]; then
+    echo "Las URLs de smoke no coinciden con los ingresos públicos del despliegue."
+    return 1
+  fi
   [[ "$(az_app job show --name "$AZURE_MIGRATION_JOB" --query properties.configuration.manualTriggerConfig.parallelism -o tsv)" == 1 ]]
   [[ "$(az_app job show --name "$AZURE_MIGRATION_JOB" --query properties.configuration.replicaRetryLimit -o tsv)" == 0 ]]
   local running
@@ -156,4 +179,10 @@ deploy_app "$AZURE_MID_APP" "$mid_image"
 
 phase=prueba_de_humo
 run_job "$AZURE_SMOKE_JOB" "$job_templates/smoke.yaml"
+for app in "$AZURE_CRUD_APP" "$AZURE_MID_APP"; do
+  origin=$(public_origin "$app")
+  [[ "$(public_status "$origin/health")" == 200 ]]
+  [[ "$(public_status "$origin/reservas")" == 401 ]]
+  printf -- '- Ingreso HTTPS %s: salud 200, petición directa protegida 401.\n' "$app" >> "$GITHUB_STEP_SUMMARY"
+done
 printf '\nAmbas APIs respondieron 200 en /health. Commit: `%s`.\n' "$RELEASE_SHA" >> "$GITHUB_STEP_SUMMARY"

@@ -36,7 +36,7 @@ jobs:
       AZURE_MID_APP: ca-reservas-mid-vnet
       AZURE_MIGRATION_JOB: caj-reservas-migracion
       AZURE_SMOKE_JOB: caj-reservas-smoke
-      AZURE_CONTAINER_APPS_ENVIRONMENT: cae-subete-reservas
+      AZURE_CONTAINER_APPS_ENVIRONMENT: cae-subete-reservas-public
       AZURE_CORE_OUTPUT: none
     steps:
       - name: Obtener el commit fusionado
