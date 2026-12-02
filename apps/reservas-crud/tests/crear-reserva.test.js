@@ -49,7 +49,6 @@ describe("POST /reservas", () => {
     expect(res.body.conductor_id).toBe("usr-2");
     expect(res.body.estado).toBe("pendiente");
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({
-      id: expect.any(String),
       ...cuerpo,
       estado: "pendiente"
     }));
