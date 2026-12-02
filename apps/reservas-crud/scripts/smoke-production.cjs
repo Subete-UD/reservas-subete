@@ -59,17 +59,31 @@ async function main() {
   }
 
   try {
+    const modo = process.env.SMOKE_DB_MODE ?? "lectura";
+    if (!["lectura", "escritura"].includes(modo)) throw new Error("Modo de smoke inválido.");
     await sequelize.query("SELECT id FROM public.reservas LIMIT 1", { logging: false });
+    const permisos = modo === "escritura" ? `
+        AND has_table_privilege(current_user, 'public.reservas', 'INSERT')
+        AND has_table_privilege(current_user, 'public.reservas', 'UPDATE')
+        AND has_table_privilege(current_user, 'public.reservas', 'DELETE')
+        AND has_table_privilege(current_user, 'public.operaciones_reserva', 'SELECT')
+        AND has_table_privilege(current_user, 'public.operaciones_reserva', 'INSERT')
+        AND NOT has_any_column_privilege(current_user, 'public.operaciones_reserva', 'UPDATE')
+        AND NOT has_table_privilege(current_user, 'public.operaciones_reserva', 'DELETE,TRUNCATE')
+    ` : `
+        AND NOT has_any_column_privilege(current_user, 'public.reservas', 'INSERT,UPDATE')
+        AND NOT has_table_privilege(current_user, 'public.reservas', 'DELETE')
+    `;
     const [filas] = await sequelize.query(`
       SELECT current_user = 'reservas_app' AND current_database() = 'reservas_db'
         AND (SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid())
         AND has_table_privilege(current_user, 'public.reservas', 'SELECT')
-        AND NOT has_any_column_privilege(current_user, 'public.reservas', 'INSERT,UPDATE')
-        AND NOT has_table_privilege(current_user, 'public.reservas', 'DELETE,TRUNCATE')
+        AND NOT has_table_privilege(current_user, 'public.reservas', 'TRUNCATE')
+        ${permisos}
         AND NOT has_schema_privilege(current_user, 'public', 'CREATE') AS valido
     `, { logging: false });
     if (filas[0]?.valido !== true) throw new Error("Permisos, identidad o TLS inesperados.");
-    console.log("PostgreSQL: lectura real, TLS y permisos mínimos verificados.");
+    console.log(`PostgreSQL: lectura real, TLS y permisos para modo ${modo} verificados.`);
   } finally {
     await sequelize.close();
   }
