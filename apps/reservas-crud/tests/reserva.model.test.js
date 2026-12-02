@@ -61,7 +61,7 @@ describe("Modelo Reserva de reservas-crud", () => {
     }
 
     expect(atributos.id).toEqual(expect.objectContaining({ primaryKey: true, allowNull: false }));
-    expect(atributos.id).not.toHaveProperty("defaultValue");
+    expect(atributos.id.defaultValue.val).toBe("DEFAULT");
   });
 
   test("usa los tipos definidos en el borrador OpenAPI", () => {

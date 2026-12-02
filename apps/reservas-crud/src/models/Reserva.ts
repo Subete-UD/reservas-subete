@@ -1,4 +1,4 @@
-﻿import { DataTypes, type Model } from "sequelize";
+import { literal, DataTypes, type Model } from "sequelize";
 import { sequelize } from "../config/database";
 import { ESTADOS_RESERVA, type EstadoReserva } from "./estados";
 
@@ -51,8 +51,8 @@ export function normalizarMonto(
   return numero;
 }
 
-export type ReservaCreationAttributes = Omit<ReservaAttributes, "estado" | "penalizacion" | "creado_en" | "actualizado_en"> &
-  Partial<Pick<ReservaAttributes, "estado" | "penalizacion" | "creado_en" | "actualizado_en">>;
+export type ReservaCreationAttributes = Omit<ReservaAttributes, "id" | "estado" | "penalizacion" | "creado_en" | "actualizado_en"> &
+  Partial<Pick<ReservaAttributes, "id" | "estado" | "penalizacion" | "creado_en" | "actualizado_en">>;
 
 type ReservaModel = Model<ReservaAttributes, ReservaCreationAttributes>;
 
@@ -61,6 +61,7 @@ export const Reserva = sequelize.define<ReservaModel, ReservaCreationAttributes>
   {
     id: {
       type: DataTypes.STRING,
+      defaultValue: literal("DEFAULT"),
       primaryKey: true,
       allowNull: false
     },

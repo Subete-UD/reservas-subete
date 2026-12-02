@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { RequestHandler, Response } from "express";
 import type { EstadoReserva } from "../models/estados";
 import { transicionPermitida } from "../models/estados";
@@ -96,7 +95,7 @@ export const listarReservas: RequestHandler = async (_req, res, next) => {
 
 export const crearReservaPendiente: RequestHandler = async (_req, res, next) => {
   try {
-    const reserva = await crearReserva({ id: randomUUID(), ...cuerpoValidado(res) });
+    const reserva = await crearReserva(cuerpoValidado(res));
     res.status(201).json(serializarReserva(reserva));
   } catch (error) {
     if ((error as { code?: unknown }).code === "23505") {

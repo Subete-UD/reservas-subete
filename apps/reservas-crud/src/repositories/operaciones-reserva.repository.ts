@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { DataTypes, UniqueConstraintError, type Model, type Transaction } from "sequelize";
 import { sequelize } from "../config/database";
 import { Reserva } from "../models/Reserva";
@@ -55,7 +54,7 @@ async function aplicarOperacion(
 export async function confirmarReservaInterna({ idOperacion, ...datos }: ConfirmarReservaInput) {
   try {
     return await aplicarOperacion(idOperacion, "confirmacion", datos, (transaction) =>
-      Reserva.create({ ...datos, id: randomUUID(), estado: "confirmada" }, { transaction }));
+      Reserva.create({ ...datos, estado: "confirmada" }, { transaction }));
   } catch (error) {
     if (error instanceof UniqueConstraintError &&
       (error.parent as { constraint?: string }).constraint === "reservas_activas_ruta_pasajero") {
