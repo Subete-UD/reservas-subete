@@ -28,6 +28,30 @@ El CRUD es dueño de los datos y aplica las restricciones de persistencia. El MI
 
 En `main` están integrados la conexión PostgreSQL, el modelo, la migración inicial, el listado CRUD y los clientes de gateway, Rutas, Reputación y clima. Ambos servicios exponen `/health` y protegen las rutas de negocio. En Azure se confirmó la red privada, DNS/TCP/TLS de PostgreSQL y la creación de la base. El primer CD y el flujo funcional por el gateway carecen de evidencia en este registro. [Progreso y evidencias](docs/PROGRESS.md)
 
+### Diagrama de arquitectura
+
+```mermaid
+flowchart LR
+    U[Usuario / Cliente] -->|OAuth2 Client Credentials| E[Emisor de tokens]
+    E -->|JWT| U
+    U -->|HTTPS + JWT| G[API Gateway - KrakenD]
+
+    subgraph C[Grupo C - Reservas]
+        MID[reservas-mid / Express]
+        CRUD[reservas-crud / Express]
+        DB[(PostgreSQL)]
+        CRUD -->|Sequelize / TLS| DB
+    end
+
+    G -->|Cabecera interna| MID
+    G -->|Cabecera interna| CRUD
+    MID -->|Solicita JWT| E
+    MID -->|Llamadas internas con JWT| G
+    G --> A[Grupo A - Rutas]
+    G --> B[Grupo B - Perfiles y Reputación]
+    MID -->|HTTPS| M[Open-Meteo API]
+```
+
 ## 2. Qué va en cada parte
 
 ```text
